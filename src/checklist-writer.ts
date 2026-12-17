@@ -1,0 +1,71 @@
+import type { ExportLoss } from '@/export-losses.js';
+import { afsFormat, renderAfsFile } from '@/formats/afs.js';
+import {
+  dynonSkyviewFormat,
+  renderDynonSkyviewFile,
+} from '@/formats/dynon-skyview.js';
+import { grtFormat, renderGrtFile } from '@/formats/grt.js';
+import type { RenderedFile } from '@/formats/rendered-file.js';
+import type { ChecklistFile } from '@/schemas/checklist-file.js';
+import type {
+  ChecklistFormat,
+  ChecklistFormatId,
+} from '@/schemas/checklist-format.js';
+import type { WriteOptions } from '@/schemas/format-options.js';
+
+/** A checklist file written for another tool. */
+export interface WrittenChecklistFile {
+  status: 'written';
+  bytes: Uint8Array;
+  fileName: string;
+  losses: ExportLoss[];
+}
+
+/** A checklist file with no checklist the format can show. No file is made: a display that loads an empty one loses the checklists it has. */
+export interface NothingToWrite {
+  status: 'nothingToWrite';
+  losses: ExportLoss[];
+}
+
+/** The outcome of writing a checklist file. */
+export type WriteChecklistResult = WrittenChecklistFile | NothingToWrite;
+
+interface FormatWriter {
+  format: ChecklistFormat;
+  render: (file: ChecklistFile, options: WriteOptions) => RenderedFile;
+}
+
+const writers: Record<ChecklistFormatId, FormatWriter> = {
+  dynonSkyview: { format: dynonSkyviewFormat, render: renderDynonSkyviewFile },
+  afs: { format: afsFormat, render: renderAfsFile },
+  grt: { format: grtFormat, render: renderGrtFile },
+};
+
+/** Returns everything a format does not carry as the checklist file has it, in the file's order. An empty list means nothing is changed. */
+export function findExportLosses(
+  file: ChecklistFile,
+  formatId: ChecklistFormatId,
+  options: WriteOptions = {},
+): ExportLoss[] {
+  return writers[formatId].render(file, options).losses;
+}
+
+/** Writes a checklist file in another tool's format, with the losses `findExportLosses` finds. */
+export function writeChecklistFile(
+  file: ChecklistFile,
+  formatId: ChecklistFormatId,
+  options: WriteOptions = {},
+): Promise<WriteChecklistResult> {
+  const { format, render } = writers[formatId];
+  const { contents, losses } = render(file, options);
+  return Promise.resolve(
+    contents === ''
+      ? { status: 'nothingToWrite', losses }
+      : {
+          status: 'written',
+          bytes: new TextEncoder().encode(contents),
+          fileName: format.fileName,
+          losses,
+        },
+  );
+}
