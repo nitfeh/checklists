@@ -12,6 +12,8 @@ export const checklistMetadataSchema = z.strictObject({
   makeAndModel: lineSchema.optional(),
   registration: lineSchema.optional(),
   description: lineSchema.optional(),
+  manufacturer: lineSchema.optional(),
+  copyright: lineSchema.optional(),
 });
 export type ChecklistMetadata = z.infer<typeof checklistMetadataSchema>;
 

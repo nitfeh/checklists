@@ -10,6 +10,7 @@ export const dynonSkyviewFormat: ChecklistFormat = {
   id: 'dynonSkyview',
   extension: '.txt',
   fileName: 'CHECKLIST.txt',
+  metadataFields: [],
   carriesGroups: false,
   carriesEmptyChecklists: true,
   itemTypes: ['challenge', 'blank'],

@@ -14,6 +14,7 @@ export const afsFormat: ChecklistFormat = {
   id: 'afs',
   extension: '.AFD',
   fileName: 'CHKLST.AFD',
+  metadataFields: [],
   carriesGroups: false,
   carriesEmptyChecklists: true,
   itemTypes: ['challenge', 'blank'],

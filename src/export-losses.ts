@@ -3,6 +3,16 @@ import type { ChecklistCategory } from '@/schemas/checklist-group.js';
 import type { ChecklistItemType } from '@/schemas/checklist-item.js';
 import type { CharacterReplacement } from '@/text-fitting.js';
 
+/** A metadata field. */
+export interface MetadataLocation {
+  field: keyof ChecklistMetadata;
+}
+
+/** A group's title. */
+export interface GroupLocation {
+  groupIndex: number;
+}
+
 /** A checklist's title, or one of its items when `itemIndex` is given. */
 export interface LineLocation {
   groupIndex: number;
@@ -15,10 +25,12 @@ export interface ItemLocation extends LineLocation {
   itemIndex: number;
 }
 
+/** Any text of a checklist file. */
+export type TextLocation = MetadataLocation | GroupLocation | LineLocation;
+
 /** A metadata field the format has no place for. */
-export interface MetadataLeftOutLoss {
+export interface MetadataLeftOutLoss extends MetadataLocation {
   code: 'metadataLeftOut';
-  field: keyof ChecklistMetadata;
 }
 
 /** A group's title is not shown with these checklists. */
@@ -35,7 +47,7 @@ export interface GroupTitleJoinedLoss {
   checklistIndexes: number[];
 }
 
-/** Nothing in the titles of these checklists says they are abnormal or emergency ones. */
+/** Nothing in the titles the format shows says which category these checklists are. */
 export interface CategoryLeftOutLoss {
   code: 'categoryLeftOut';
   groupIndex: number;
@@ -100,16 +112,30 @@ export interface TitleOverWidthLoss {
 }
 
 /** Characters the format does not show are written as their nearest equivalent. */
-export interface CharacterReplacedLoss extends LineLocation {
+export type CharacterReplacedLoss = TextLocation & {
   code: 'characterReplaced';
   replacements: CharacterReplacement[];
-}
+};
 
 /** Characters the format does not show, with no equivalent, are written as `?`. */
-export interface CharacterLostLoss extends LineLocation {
+export type CharacterLostLoss = TextLocation & {
   code: 'characterLost';
   characters: string[];
-}
+};
+
+/**
+ * The Garmin displays that can show a blank page for a long run of characters with no space.
+ * - `g1000`: G900, G950 and G1000, over 40 characters.
+ * - `g3000`: G2000, G3000 and G5000, over 18.
+ */
+export type LongRunDisplay = 'g1000' | 'g3000';
+
+/** A run of `length` characters with no space, which can blank the page on `displays`. It is written as it is. */
+export type LongRunLoss = TextLocation & {
+  code: 'longRun';
+  length: number;
+  displays: LongRunDisplay[];
+};
 
 /** The sixth checklist, which an `afs` display opens in flight, is not an emergency one. It has no location when there are fewer than six. */
 export interface EmergencyNotOnPage6Loss {
@@ -135,4 +161,5 @@ export type ExportLoss =
   | TitleOverWidthLoss
   | CharacterReplacedLoss
   | CharacterLostLoss
+  | LongRunLoss
   | EmergencyNotOnPage6Loss;

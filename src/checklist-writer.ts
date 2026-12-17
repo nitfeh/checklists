@@ -4,6 +4,11 @@ import {
   dynonSkyviewFormat,
   renderDynonSkyviewFile,
 } from '@/formats/dynon-skyview.js';
+import {
+  encodeGarminAce,
+  garminAceFormat,
+  renderGarminAceFile,
+} from '@/formats/garmin-ace.js';
 import { grtFormat, renderGrtFile } from '@/formats/grt.js';
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
@@ -33,12 +38,25 @@ export type WriteChecklistResult = WrittenChecklistFile | NothingToWrite;
 interface FormatWriter {
   format: ChecklistFormat;
   render: (file: ChecklistFile, options: WriteOptions) => RenderedFile;
+  /** Turns the contents into the file's bytes. */
+  encode: (contents: string) => Uint8Array | Promise<Uint8Array>;
 }
 
+const encodeUtf8 = (contents: string) => new TextEncoder().encode(contents);
+
 const writers: Record<ChecklistFormatId, FormatWriter> = {
-  dynonSkyview: { format: dynonSkyviewFormat, render: renderDynonSkyviewFile },
-  afs: { format: afsFormat, render: renderAfsFile },
-  grt: { format: grtFormat, render: renderGrtFile },
+  dynonSkyview: {
+    format: dynonSkyviewFormat,
+    render: renderDynonSkyviewFile,
+    encode: encodeUtf8,
+  },
+  afs: { format: afsFormat, render: renderAfsFile, encode: encodeUtf8 },
+  grt: { format: grtFormat, render: renderGrtFile, encode: encodeUtf8 },
+  garminAce: {
+    format: garminAceFormat,
+    render: renderGarminAceFile,
+    encode: encodeGarminAce,
+  },
 };
 
 /** Returns everything a format does not carry as the checklist file has it, in the file's order. An empty list means nothing is changed. */
@@ -51,21 +69,19 @@ export function findExportLosses(
 }
 
 /** Writes a checklist file in another tool's format, with the losses `findExportLosses` finds. */
-export function writeChecklistFile(
+export async function writeChecklistFile(
   file: ChecklistFile,
   formatId: ChecklistFormatId,
   options: WriteOptions = {},
 ): Promise<WriteChecklistResult> {
-  const { format, render } = writers[formatId];
+  const { format, render, encode } = writers[formatId];
   const { contents, losses } = render(file, options);
-  return Promise.resolve(
-    contents === ''
-      ? { status: 'nothingToWrite', losses }
-      : {
-          status: 'written',
-          bytes: new TextEncoder().encode(contents),
-          fileName: format.fileName,
-          losses,
-        },
-  );
+  return contents === ''
+    ? { status: 'nothingToWrite', losses }
+    : {
+        status: 'written',
+        bytes: await encode(contents),
+        fileName: format.fileName,
+        losses,
+      };
 }

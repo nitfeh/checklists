@@ -11,6 +11,7 @@ import {
   listFormats,
   readAfsFile,
   readDynonSkyviewFile,
+  readGarminAceFile,
   readGrtFile,
   writeChecklistFile,
 } from '@/checklists.js';
@@ -27,6 +28,7 @@ const readers = {
   dynonSkyview: readDynonSkyviewFile,
   afs: readAfsFile,
   grt: readGrtFile,
+  garminAce: readGarminAceFile,
 };
 
 const encode = (lines: string[]) =>
@@ -423,6 +425,9 @@ describe('seeded files', () => {
     for (let run = 0; run < 500; run += 1) {
       const file = buildSeededFile(words, 6);
       for (const { id, characters } of listFormats()) {
+        if (id === 'garminAce') {
+          continue; // Not a text file: see garmin-ace.test.ts.
+        }
         const losses = findExportLosses(file, id);
         const text = new TextDecoder().decode(await writeText(file, id));
         for (const line of text.split('\r\n')) {

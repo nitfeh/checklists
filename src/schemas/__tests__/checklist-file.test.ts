@@ -45,6 +45,8 @@ describe('checklistFileSchema', () => {
       makeAndModel: 'Trainer',
       registration: 'N12345',
       description: 'Revision 2',
+      manufacturer: 'Maker',
+      copyright: 'Club',
     };
     expect(checklistFileSchema.parse({ ...file, metadata }).metadata).toEqual(
       metadata,

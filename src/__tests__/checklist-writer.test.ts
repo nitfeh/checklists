@@ -8,6 +8,7 @@ import {
   type ChecklistItem,
   type WriteOptions,
   checklistFormatIdSchema,
+  checklistMetadataSchema,
   findExportLosses,
   listFormats,
   parseChecklistText,
@@ -96,7 +97,28 @@ describe('listFormats', () => {
       ['CHECKLIST.txt', [31, 40]],
       ['CHKLST.AFD', [96]],
       ['CHECKLIST.txt', []],
+      ['chklist.ace', []],
     ]);
+  });
+
+  it('reports each metadata field a format does not carry, and no other', () => {
+    const metadata = {
+      name: 'Club checklist',
+      makeAndModel: 'Trainer',
+      registration: 'N12345',
+      description: 'Revision 2',
+      manufacturer: 'Maker',
+      copyright: 'Club',
+    };
+    for (const { id, metadataFields } of listFormats()) {
+      const leftOut = findExportLosses({ ...buildFile(), metadata }, id);
+      expect(leftOut).toEqual(
+        checklistMetadataSchema
+          .keyof()
+          .options.filter((field) => !metadataFields.includes(field))
+          .map((field) => ({ code: 'metadataLeftOut', field })),
+      );
+    }
   });
 
   it('gives each file name its extension', () => {

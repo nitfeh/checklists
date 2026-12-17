@@ -23,6 +23,7 @@ export const grtFormat: ChecklistFormat = {
   id: 'grt',
   extension: '.txt',
   fileName: 'CHECKLIST.txt',
+  metadataFields: [],
   carriesGroups: false,
   carriesEmptyChecklists: false,
   itemTypes: ['challenge'],

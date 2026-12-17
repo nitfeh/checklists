@@ -1,20 +1,15 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
 import type { ExportLoss, LineLocation } from '@/export-losses.js';
+import { findMetadataLosses, fitCharacters } from '@/formats/format-fitting.js';
 import { findGroupInTitle } from '@/formats/text-group-title.js';
-import {
-  type ChecklistFile,
-  checklistMetadataSchema,
-} from '@/schemas/checklist-file.js';
-import type {
-  ChecklistCharacterSet,
-  ChecklistFormat,
-} from '@/schemas/checklist-format.js';
+import type { ChecklistFile } from '@/schemas/checklist-file.js';
+import type { ChecklistFormat } from '@/schemas/checklist-format.js';
 import type {
   ChecklistCategory,
   ChecklistGroup,
 } from '@/schemas/checklist-group.js';
 import { type ChecklistItem, maxIndent } from '@/schemas/checklist-item.js';
-import { replaceCharacters, wrapLine } from '@/text-fitting.js';
+import { wrapLine } from '@/text-fitting.js';
 
 /** What one level of indent is written as. */
 const INDENT_SPACES = 2;
@@ -49,13 +44,7 @@ export function renderChecklists(
 ): RenderedChecklists {
   const width = findWidth(format, requestedWidth);
   const checklists: RenderedChecklist[] = [];
-  const losses: ExportLoss[] = [];
-
-  for (const field of checklistMetadataSchema.keyof().options) {
-    if (file.metadata[field] !== undefined) {
-      losses.push({ code: 'metadataLeftOut', field });
-    }
-  }
+  const losses: ExportLoss[] = findMetadataLosses(file, format);
 
   file.groups.forEach((group, groupIndex) => {
     if (group.checklists.length === 0) {
@@ -272,30 +261,4 @@ function breakItem(
     ),
     ...wrapLine(response, room, hanging),
   ];
-}
-
-/** Replaces the characters that a format does not show in the parts of an item or a title, and reports them together. */
-function fitCharacters(
-  parts: readonly string[],
-  { excluded, added }: ChecklistCharacterSet,
-  location: LineLocation,
-  losses: ExportLoss[],
-): string[] {
-  const fitted = parts.map((part) =>
-    replaceCharacters(
-      part,
-      (character) =>
-        added.includes(character) ||
-        (/^[ -~]$/.test(character) && !excluded.includes(character)),
-    ),
-  );
-  const replacements = fitted.flatMap((part) => part.replacements);
-  const characters = fitted.flatMap((part) => part.lost);
-  if (replacements.length > 0) {
-    losses.push({ code: 'characterReplaced', ...location, replacements });
-  }
-  if (characters.length > 0) {
-    losses.push({ code: 'characterLost', ...location, characters });
-  }
-  return fitted.map(({ text }) => text);
 }

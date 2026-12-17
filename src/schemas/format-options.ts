@@ -4,7 +4,7 @@ import { lineSchema } from '@/schemas/line.js';
 
 /** How a checklist file is written. */
 export const writeOptionsSchema = z.strictObject({
-  /** The longest line, in characters. One over the format's widest is read as the widest. */
+  /** The longest line, in characters. One over the format's widest is read as the widest. `garminAce` has no line length and ignores it. */
   width: z.number().int().positive().optional(),
   /** The word that starts a checklist in a `grt` file. GRT's sample file has `LIST`, the HXr guide `CHECKLIST`. */
   grtKeyword: z.enum(['LIST', 'CHECKLIST']).optional(),

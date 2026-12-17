@@ -1,9 +1,15 @@
 import { z } from 'zod';
 
+import type { ChecklistMetadata } from '@/schemas/checklist-file.js';
 import type { ChecklistItemType } from '@/schemas/checklist-item.js';
 
 /** The formats this package writes and reads, each named for the tool its file is for. */
-export const checklistFormatIdSchema = z.enum(['dynonSkyview', 'afs', 'grt']);
+export const checklistFormatIdSchema = z.enum([
+  'dynonSkyview',
+  'afs',
+  'grt',
+  'garminAce',
+]);
 export type ChecklistFormatId = z.infer<typeof checklistFormatIdSchema>;
 
 /** The characters a format shows: printable ASCII without `excluded`, and those in `added`. */
@@ -19,6 +25,8 @@ export interface ChecklistFormat {
   extension: string;
   /** The name a written file is given. */
   fileName: string;
+  /** The metadata fields it has a place for. The others are left out. */
+  metadataFields: readonly (keyof ChecklistMetadata)[];
   carriesGroups: boolean;
   carriesEmptyChecklists: boolean;
   /** The item types that stay themselves. The others are spelled out, or left out. */

@@ -110,9 +110,9 @@ describe('parseChecklistText', () => {
   });
 
   describe('metadata', () => {
-    it('reads the four keys in any case', () => {
+    it('reads every key in any case', () => {
       const { file, problems } = parseChecklistText(
-        'name: Club checklist\nAIRCRAFT : Trainer\nRegistration:N12345\nDescription: Revision 2: draft\n',
+        'name: Club checklist\nAIRCRAFT : Trainer\nRegistration:N12345\nDescription: Revision 2: draft\nMANUFACTURER: Maker\ncopyright: Club\n',
       );
       expect(problems).toEqual([]);
       expect(file.metadata).toEqual({
@@ -120,6 +120,8 @@ describe('parseChecklistText', () => {
         makeAndModel: 'Trainer',
         registration: 'N12345',
         description: 'Revision 2: draft',
+        manufacturer: 'Maker',
+        copyright: 'Club',
       });
     });
 
@@ -534,6 +536,8 @@ describe('formatChecklistText', () => {
       formatChecklistText({
         formatVersion: 1,
         metadata: {
+          copyright: 'Club',
+          manufacturer: 'Maker',
           description: 'Revision 2',
           registration: 'N12345',
           makeAndModel: 'Trainer',
@@ -542,7 +546,7 @@ describe('formatChecklistText', () => {
         groups: [{ title: 'Normal', category: 'normal', checklists: [] }],
       }),
     ).toBe(
-      'Name: Club checklist\nAircraft: Trainer\nRegistration: N12345\nDescription: Revision 2\n\n# Normal\n',
+      'Name: Club checklist\nAircraft: Trainer\nRegistration: N12345\nDescription: Revision 2\nManufacturer: Maker\nCopyright: Club\n\n# Normal\n',
     );
   });
 
@@ -790,6 +794,8 @@ describe('formatChecklistText, then parseChecklistText', () => {
         ...(random() < 0.5 ? { makeAndModel: buildLine() } : {}),
         ...(random() < 0.5 ? { registration: buildLine() } : {}),
         ...(random() < 0.5 ? { description: buildLine() } : {}),
+        ...(random() < 0.5 ? { manufacturer: buildLine() } : {}),
+        ...(random() < 0.5 ? { copyright: buildLine() } : {}),
       },
       groups: buildList(3, () => ({
         title: buildLine(),

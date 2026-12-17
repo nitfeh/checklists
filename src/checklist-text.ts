@@ -17,7 +17,7 @@ import type { Checklist } from '@/schemas/checklist.js';
 
 /**
  * Why a line of checklist text could not be read as written.
- * - `unknownMetadataKey`: a `Key: value` line before the first heading whose key is not one of the four.
+ * - `unknownMetadataKey`: a `Key: value` line before the first heading whose key is not one of `Name`, `Aircraft`, `Registration`, `Description`, `Manufacturer` and `Copyright`.
  * - `duplicateMetadataKey`: a metadata key given a second time. The first value is kept.
  * - `missingText`: a heading, a metadata key or an item with nothing after its marker.
  * - `unknownCategory`: a `{…}` at the end of a group's title that names no category. The group keeps the category its title names.
@@ -61,6 +61,8 @@ const metadataLabels = [
   ['Aircraft', 'makeAndModel'],
   ['Registration', 'registration'],
   ['Description', 'description'],
+  ['Manufacturer', 'manufacturer'],
+  ['Copyright', 'copyright'],
 ] as const satisfies readonly (readonly [string, keyof ChecklistMetadata])[];
 
 const metadataFields = new Map<string, keyof ChecklistMetadata>(
@@ -86,7 +88,7 @@ const MIN_LEADER_DOTS = 4;
 /**
  * Reads checklist text. Never throws: a line it cannot read is left out and reported.
  *
- * - Before the first heading, `Name:`, `Aircraft:`, `Registration:` and `Description:` lines are the metadata.
+ * - Before the first heading, `Name:`, `Aircraft:`, `Registration:`, `Description:`, `Manufacturer:` and `Copyright:` lines are the metadata.
  * - `# title` starts a group. Its category is the one its title names, else normal; `{emergency}`, `{abnormal}` or `{normal}` at the end of the title sets it.
  * - `## title` starts a checklist. `### text` is a title item.
  * - `NOTE:`, `CAUTION:` and `WARNING:`, in any case, start those items. `> ` starts a text item.
