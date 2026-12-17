@@ -17,15 +17,57 @@ const keywordTypes = new Map<string, 'note' | 'caution' | 'warning'>([
   ['warning', 'warning'],
 ]);
 
+/** What Windows-1252 has at 0x80 to 0x9F, where some platforms' decoders give control characters. */
+const windows1252Characters = new Map([
+  ['\u0080', '€'],
+  ['\u0082', '‚'],
+  ['\u0083', 'ƒ'],
+  ['\u0084', '„'],
+  ['\u0085', '…'],
+  ['\u0086', '†'],
+  ['\u0087', '‡'],
+  ['\u0088', 'ˆ'],
+  ['\u0089', '‰'],
+  ['\u008a', 'Š'],
+  ['\u008b', '‹'],
+  ['\u008c', 'Œ'],
+  ['\u008e', 'Ž'],
+  ['\u0091', '‘'],
+  ['\u0092', '’'],
+  ['\u0093', '“'],
+  ['\u0094', '”'],
+  ['\u0095', '•'],
+  ['\u0096', '–'],
+  ['\u0097', '—'],
+  ['\u0098', '˜'],
+  ['\u0099', '™'],
+  ['\u009a', 'š'],
+  ['\u009b', '›'],
+  ['\u009c', 'œ'],
+  ['\u009e', 'ž'],
+  ['\u009f', 'Ÿ'],
+]);
+
 /** Decodes a file's lines as UTF-8, or all of them as Windows-1252 when one is not UTF-8. `invalidLine` is the first such line, counted from 1. */
 export function decodeLines(bytes: Uint8Array): {
   lines: string[];
   invalidLine: number | undefined;
 } {
   const invalidLine = findInvalidUtf8Line(bytes);
-  const encoding = invalidLine === undefined ? 'utf-8' : 'windows-1252';
-  const text = new TextDecoder(encoding).decode(bytes);
+  const text =
+    invalidLine === undefined
+      ? new TextDecoder().decode(bytes)
+      : decodeWindows1252(bytes);
   return { lines: text.split(/\r\n|[\n\r\u2028\u2029]/u), invalidLine };
+}
+
+function decodeWindows1252(bytes: Uint8Array): string {
+  return new TextDecoder('windows-1252')
+    .decode(bytes)
+    .replace(
+      /[\u0080-\u009f]/gu,
+      (character) => windows1252Characters.get(character) ?? character,
+    );
 }
 
 function findInvalidUtf8Line(bytes: Uint8Array): number | undefined {

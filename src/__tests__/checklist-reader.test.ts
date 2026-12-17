@@ -267,6 +267,22 @@ describe('readGrtFile', () => {
       { type: 'challenge', challenge: 'Throttle ½', response: 'SET' },
     ]);
   });
+
+  it('reads every character Windows-1252 has at 0x80 to 0x9F', () => {
+    const bytes = Uint8Array.from([
+      ...encode(['LIST A', 'ITEM ']),
+      ...[
+        0x80, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8a, 0x8b, 0x8c,
+        0x8e, 0x91, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0x9b,
+        0x9c, 0x9e, 0x9f,
+      ],
+    ]);
+    expect(
+      readGrtFile(bytes, options).file.groups[0]?.checklists[0]?.items,
+    ).toEqual([
+      { type: 'challenge', challenge: '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ' },
+    ]);
+  });
 });
 
 describe('seeded files', () => {
@@ -418,13 +434,13 @@ describe('seeded files', () => {
           if (!isTitle && id === 'afs') {
             expect(line.length).toBeLessThanOrEqual(96);
           }
-          for (const character of shown) {
-            expect(
-              characters.added.includes(character) ||
-                (/[ -~]/.test(character) &&
-                  !characters.excluded.includes(character)),
-            ).toBe(true);
-          }
+          const strays = Array.from(shown).filter(
+            (character) =>
+              !characters.added.includes(character) &&
+              (!/[ -~]/.test(character) ||
+                characters.excluded.includes(character)),
+          );
+          expect(strays).toEqual([]);
         }
         expect(text.includes('?')).toBe(
           losses.some(({ code }) => code === 'characterLost'),
