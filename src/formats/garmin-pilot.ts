@@ -278,7 +278,9 @@ function formatItem(
 }
 
 /** Packs a binder's JSON as the app does. */
-export function encodeGarminPilot(contents: string): Promise<Uint8Array> {
+export function encodeGarminPilot(
+  contents: string,
+): Promise<Uint8Array<ArrayBuffer>> {
   return compressGzip(
     packTarEntry(ENTRY_NAME, new TextEncoder().encode(contents)),
   );

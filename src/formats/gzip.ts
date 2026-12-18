@@ -8,7 +8,9 @@ export function hasGzipSignature(bytes: Uint8Array): boolean {
   return GZIP_MAGIC.every((byte, index) => bytes[index] === byte);
 }
 
-export async function compressGzip(bytes: Uint8Array): Promise<Uint8Array> {
+export async function compressGzip(
+  bytes: Uint8Array,
+): Promise<Uint8Array<ArrayBuffer>> {
   const stream = streamBytes(bytes).pipeThrough(new CompressionStream('gzip'));
   return new Uint8Array(await new Response(stream).arrayBuffer());
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
   type Checklist,
@@ -7,6 +7,7 @@ import {
   type ChecklistGroup,
   type ChecklistItem,
   type WriteOptions,
+  type WrittenChecklistFile,
   checklistFormatIdSchema,
   checklistMetadataSchema,
   findExportLosses,
@@ -265,6 +266,24 @@ describe('writeChecklistFile', () => {
     expect((await writeChecklistFile(buildList([]), 'grt')).status).toBe(
       'nothingToWrite',
     );
+  });
+
+  it('gives bytes a file to download can be made from, in every format', async () => {
+    expectTypeOf<WrittenChecklistFile['bytes']>().toEqualTypeOf<
+      Uint8Array<ArrayBuffer>
+    >();
+    for (const formatId of checklistFormatIdSchema.options) {
+      const written = await writeChecklistFile(sample, formatId);
+      if (written.status !== 'written') {
+        throw new Error(formatId);
+      }
+      const download = new Blob([written.bytes], {
+        type: 'application/octet-stream',
+      });
+      expect(new Uint8Array(await download.arrayBuffer())).toEqual(
+        written.bytes,
+      );
+    }
   });
 
   describe('items', () => {

@@ -204,7 +204,7 @@ function findLongRun(
 }
 
 /** Puts the first ten bytes in front of a laid out file, and its checksum after it. */
-export function encodeGarminAce(contents: string): Uint8Array {
+export function encodeGarminAce(contents: string): Uint8Array<ArrayBuffer> {
   const body = Uint8Array.from([
     ...MAGIC,
     ...REVISION,

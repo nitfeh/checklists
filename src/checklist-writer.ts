@@ -31,7 +31,7 @@ import type { WriteOptions } from '@/schemas/format-options.js';
 /** A checklist file written for another tool. */
 export interface WrittenChecklistFile {
   status: 'written';
-  bytes: Uint8Array;
+  bytes: Uint8Array<ArrayBuffer>;
   fileName: string;
   losses: ExportLoss[];
 }
@@ -52,7 +52,7 @@ interface FormatWriter {
   encode: (
     contents: string,
     options: WriteOptions,
-  ) => Uint8Array | Promise<Uint8Array>;
+  ) => Uint8Array<ArrayBuffer> | Promise<Uint8Array<ArrayBuffer>>;
 }
 
 const encodeUtf8 = (contents: string) => new TextEncoder().encode(contents);

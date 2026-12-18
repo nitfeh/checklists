@@ -222,7 +222,7 @@ function formatItems(
 export async function encodeForeflight(
   contents: string,
   { randomBytes = createRandomBytes }: WriteOptions,
-): Promise<Uint8Array> {
+): Promise<Uint8Array<ArrayBuffer>> {
   const iv = randomBytes(AES_BLOCK_LENGTH);
   const ciphertext = await encryptAesCbc(
     new TextEncoder().encode(contents),
