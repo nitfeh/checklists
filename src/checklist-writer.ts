@@ -9,6 +9,11 @@ import {
   garminAceFormat,
   renderGarminAceFile,
 } from '@/formats/garmin-ace.js';
+import {
+  encodeGarminPilot,
+  garminPilotFormat,
+  renderGarminPilotFile,
+} from '@/formats/garmin-pilot.js';
 import { grtFormat, renderGrtFile } from '@/formats/grt.js';
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
@@ -56,6 +61,11 @@ const writers: Record<ChecklistFormatId, FormatWriter> = {
     format: garminAceFormat,
     render: renderGarminAceFile,
     encode: encodeGarminAce,
+  },
+  garminPilot: {
+    format: garminPilotFormat,
+    render: renderGarminPilotFile,
+    encode: encodeGarminPilot,
   },
 };
 

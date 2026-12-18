@@ -4,20 +4,31 @@ import { lineSchema } from '@/schemas/line.js';
 
 /** How a checklist file is written. */
 export const writeOptionsSchema = z.strictObject({
-  /** The longest line, in characters. One over the format's widest is read as the widest. `garminAce` has no line length and ignores it. */
+  /** The longest line, in characters. One over the format's widest is read as the widest. `garminAce` and `garminPilot` have no line length and ignore it. */
   width: z.number().int().positive().optional(),
   /** The word that starts a checklist in a `grt` file. GRT's sample file has `LIST`, the HXr guide `CHECKLIST`. */
   grtKeyword: z.enum(['LIST', 'CHECKLIST']).optional(),
+  /** Returns this many random bytes, for the ids in a `garminPilot` file. The platform's random source when not given. */
+  randomBytes: z
+    .custom<(length: number) => Uint8Array>(
+      (value) => typeof value === 'function',
+    )
+    .optional(),
 });
 export type WriteOptions = z.infer<typeof writeOptionsSchema>;
 
-/** How a file from a format with no groups is read. */
+/** How a file from a format with no groups of its own is read. */
 export const readOptionsSchema = z.strictObject({
   /** The title of the group a checklist goes into when its own title names no group, for each category. */
   groupTitles: z.strictObject({
     normal: lineSchema,
     abnormal: lineSchema,
     emergency: lineSchema,
+    /** The four sections a `garminPilot` file has for normal checklists, in place of `normal`. */
+    preflight: lineSchema,
+    takeoffCruise: lineSchema,
+    landing: lineSchema,
+    other: lineSchema,
   }),
 });
 export type ReadOptions = z.infer<typeof readOptionsSchema>;

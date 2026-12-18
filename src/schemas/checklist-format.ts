@@ -9,6 +9,7 @@ export const checklistFormatIdSchema = z.enum([
   'afs',
   'grt',
   'garminAce',
+  'garminPilot',
 ]);
 export type ChecklistFormatId = z.infer<typeof checklistFormatIdSchema>;
 
@@ -35,5 +36,6 @@ export interface ChecklistFormat {
   carriesCentering: boolean;
   /** The longest lines it shows, in characters, the one used by default first. Empty when no limit is documented. */
   widths: readonly number[];
-  characters: ChecklistCharacterSet;
+  /** Undefined when it shows any. */
+  characters: ChecklistCharacterSet | undefined;
 }

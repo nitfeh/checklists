@@ -40,6 +40,28 @@ export interface GroupTitleLeftOutLoss {
   checklistIndexes: number[];
 }
 
+/** Where Garmin Pilot shows a checklist: one of four sections for normal ones, or the one for its category. */
+export type GarminPilotSection =
+  | 'preflight'
+  | 'takeoffCruise'
+  | 'landing'
+  | 'other'
+  | 'abnormal'
+  | 'emergency';
+
+/** A group's checklists go into a section the display names itself, with those of any other group in it. The group's title is not shown. */
+export interface GroupTitleReplacedLoss {
+  code: 'groupTitleReplaced';
+  groupIndex: number;
+  section: GarminPilotSection;
+}
+
+/** The file has no name where the format needs one. It gets the value of `field`, or an empty name when there is none. */
+export interface MissingNameLoss {
+  code: 'missingName';
+  field?: 'makeAndModel' | 'registration';
+}
+
 /** A group's title is written in front of the titles of these checklists. */
 export interface GroupTitleJoinedLoss {
   code: 'groupTitleJoined';
@@ -79,7 +101,7 @@ export interface ItemTypeSpelledOutLoss extends ItemLocation {
   type: ChecklistItemType;
 }
 
-/** Nothing tells an item's type: it looks like a challenge. */
+/** Nothing tells an item's type: it looks like a challenge, or like a note in a `garminPilot` file. */
 export interface ItemTypeLeftOutLoss extends ItemLocation {
   code: 'itemTypeLeftOut';
   type: ChecklistItemType;
@@ -88,6 +110,12 @@ export interface ItemTypeLeftOutLoss extends ItemLocation {
 /** An item's indent is written as spaces, which the display may not show. */
 export interface IndentSpelledOutLoss extends ItemLocation {
   code: 'indentSpelledOut';
+  indent: number;
+}
+
+/** An item is not indented. */
+export interface IndentLeftOutLoss extends ItemLocation {
+  code: 'indentLeftOut';
   indent: number;
 }
 
@@ -147,8 +175,10 @@ export interface EmergencyNotOnPage6Loss {
 /** Something a format does not carry as the checklist file has it. */
 export type ExportLoss =
   | MetadataLeftOutLoss
+  | MissingNameLoss
   | GroupTitleLeftOutLoss
   | GroupTitleJoinedLoss
+  | GroupTitleReplacedLoss
   | CategoryLeftOutLoss
   | EmptyGroupLeftOutLoss
   | EmptyChecklistLeftOutLoss
@@ -156,6 +186,7 @@ export type ExportLoss =
   | ItemTypeSpelledOutLoss
   | ItemTypeLeftOutLoss
   | IndentSpelledOutLoss
+  | IndentLeftOutLoss
   | CenteringLeftOutLoss
   | LineWrappedLoss
   | TitleOverWidthLoss

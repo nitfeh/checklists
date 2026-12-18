@@ -6,16 +6,20 @@ import type { Checklist } from '@/schemas/checklist.js';
 import type { ReadOptions } from '@/schemas/format-options.js';
 
 const TITLE = /^\* (\S(?:.*\S)?) \*$/u;
-const KEYWORD = /^(note|caution|warning)\s*:\s*(\S.*)$/iu;
+/** A type spelled out in front of a text. */
+export const KEYWORD = /^(note|caution|warning)\s*:\s*(\S.*)$/iu;
 /** The first dash with a space after it, and with or without one before. A dash between two numbers is a range, and parts nothing. */
 const RESPONSE =
   /^(\S(?:.*?\S)??)(?<![-\u2013\u2014])(?!(?<=\d)\s*[-\u2013\u2014]+\s+\d)\s*[-\u2013\u2014]+\s+(\S.*)$/u;
 
-const keywordTypes = new Map<string, 'note' | 'caution' | 'warning'>([
+export const keywordTypes = new Map<string, 'note' | 'caution' | 'warning'>([
   ['note', 'note'],
   ['caution', 'caution'],
   ['warning', 'warning'],
 ]);
+
+/** What parts two lines of text. */
+export const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/u;
 
 /** What Windows-1252 has at 0x80 to 0x9F, where some platforms' decoders give control characters. */
 const windows1252Characters = new Map([
@@ -58,7 +62,7 @@ export function decodeLines(bytes: Uint8Array): {
     invalidLine === undefined
       ? new TextDecoder().decode(bytes)
       : decodeWindows1252(bytes);
-  return { lines: text.split(/\r\n|[\n\r\u2028\u2029]/u), invalidLine };
+  return { lines: text.split(LINE_BREAK), invalidLine };
 }
 
 function decodeWindows1252(bytes: Uint8Array): string {

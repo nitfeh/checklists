@@ -21,6 +21,10 @@ const options: ReadOptions = {
     normal: 'Normal',
     abnormal: 'Abnormal',
     emergency: 'Emergency',
+    preflight: 'Preflight',
+    takeoffCruise: 'Takeoff/Cruise',
+    landing: 'Landing',
+    other: 'Other',
   },
 };
 
@@ -385,6 +389,9 @@ describe('seeded files', () => {
     for (let run = 0; run < 500; run += 1) {
       const file = buildSeededFile(words, 6);
       for (const formatId of checklistFormatIdSchema.options) {
+        if (formatId === 'garminPilot') {
+          continue; // Read asynchronously: see garmin-pilot.test.ts.
+        }
         const bytes = await writeText(file, formatId);
         const read = readers[formatId](bytes, options);
         expect(read.hasErrors).toBe(false);
@@ -425,8 +432,8 @@ describe('seeded files', () => {
     for (let run = 0; run < 500; run += 1) {
       const file = buildSeededFile(words, 6);
       for (const { id, characters } of listFormats()) {
-        if (id === 'garminAce') {
-          continue; // Not a text file: see garmin-ace.test.ts.
+        if (id === 'garminAce' || !characters) {
+          continue; // Not text files: see garmin-ace.test.ts and garmin-pilot.test.ts.
         }
         const losses = findExportLosses(file, id);
         const text = new TextDecoder().decode(await writeText(file, id));

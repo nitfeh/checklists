@@ -42,6 +42,10 @@ const options: ReadOptions = {
     normal: 'Normal procedures',
     abnormal: 'Abnormal procedures',
     emergency: 'Emergency procedures',
+    preflight: 'Preflight',
+    takeoffCruise: 'Takeoff/Cruise',
+    landing: 'Landing',
+    other: 'Other',
   },
 };
 

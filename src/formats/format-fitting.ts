@@ -30,10 +30,14 @@ export function findMetadataLosses(
 /** Replaces the characters that a format does not show in the parts of one text, and reports them together. */
 export function fitCharacters(
   parts: readonly string[],
-  { excluded, added }: ChecklistCharacterSet,
+  characters: ChecklistCharacterSet | undefined,
   location: TextLocation,
   losses: ExportLoss[],
 ): string[] {
+  if (!characters) {
+    return [...parts];
+  }
+  const { excluded, added } = characters;
   const fitted = parts.map((part) =>
     replaceCharacters(
       part,
@@ -43,12 +47,12 @@ export function fitCharacters(
     ),
   );
   const replacements = fitted.flatMap((part) => part.replacements);
-  const characters = fitted.flatMap((part) => part.lost);
+  const lost = fitted.flatMap((part) => part.lost);
   if (replacements.length > 0) {
     losses.push({ code: 'characterReplaced', ...location, replacements });
   }
-  if (characters.length > 0) {
-    losses.push({ code: 'characterLost', ...location, characters });
+  if (lost.length > 0) {
+    losses.push({ code: 'characterLost', ...location, characters: lost });
   }
   return fitted.map(({ text }) => text);
 }
