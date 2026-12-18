@@ -10,6 +10,7 @@ export const checklistFormatIdSchema = z.enum([
   'grt',
   'garminAce',
   'garminPilot',
+  'foreflight',
 ]);
 export type ChecklistFormatId = z.infer<typeof checklistFormatIdSchema>;
 

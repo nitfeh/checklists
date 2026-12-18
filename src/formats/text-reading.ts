@@ -145,3 +145,41 @@ export function groupChecklists(
   }
   return groups;
 }
+
+/** Reads each line of a note as an item. "CAUTION:" or "WARNING:" holds for the lines below it too, down to an empty line or another keyword, so no part of one is read as a mere note. */
+export function readNoteBody(body: string): ChecklistItem[] {
+  const items: ChecklistItem[] = [];
+  let type: 'note' | 'caution' | 'warning' = 'note';
+  // A keyword alone on its line belongs to the text below it.
+  const joined = body.replace(
+    /^([^\S\n\r]*(?:note|caution|warning)\s*:)\s+(?=\S)(?!(?:note|caution|warning)\s*:)/gimu,
+    '$1 ',
+  );
+  for (const line of joined.split(LINE_BREAK)) {
+    const shown = line.trim();
+    if (shown === '') {
+      type = 'note';
+      continue;
+    }
+    const [, keyword = '', text = shown] = KEYWORD.exec(shown) ?? [];
+    type = keywordTypes.get(keyword.toLowerCase()) ?? type;
+    items.push({ type, text });
+  }
+  return items;
+}
+
+/** The lines of a text that are not empty, as one. */
+export function joinLines(text: string | null | undefined): string {
+  return splitText(text).join(' ');
+}
+
+export function hasSeveralLines(text: string | null | undefined): boolean {
+  return splitText(text).length > 1;
+}
+
+function splitText(text: string | null | undefined): string[] {
+  return (text ?? '')
+    .split(LINE_BREAK)
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}

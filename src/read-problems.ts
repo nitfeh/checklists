@@ -22,8 +22,9 @@ import type { ChecklistFile } from '@/schemas/checklist-file.js';
  * - `missingReference`: an item or a checklist the file refers to and does not hold.
  * - `otherBinderLeftOut`: a set of checklists after the first. Only the first is read, so two aircraft are never mixed.
  * - `liveDataLeftOut`: an item that shows live data, read as a challenge.
- * - `unknownType`: a type this package does not know. An item is read as a challenge, a checklist as a normal one unless its category is known.
+ * - `unknownType`: a type this package does not know. An item is read as a challenge, a checklist or a group as a normal one unless its category is known.
  * - `multilineText`: a text of several lines. A note is read as an item for each, any other text as one line.
+ * - `actionsLeftOut`: actions an item carries, which a checklist file does not hold.
  * - `completionLeftOut`: what the app does when a checklist is completed, which a checklist file does not hold, is not what this package writes.
  */
 export type ChecklistReadProblemCode =
@@ -47,7 +48,8 @@ export type ChecklistReadProblemCode =
   | 'liveDataLeftOut'
   | 'unknownType'
   | 'multilineText'
-  | 'completionLeftOut';
+  | 'completionLeftOut'
+  | 'actionsLeftOut';
 
 /** A problem with another tool's file. It has neither a `line` nor a `location` when it is about the whole file, or a part left out of a file with no lines. */
 export interface ChecklistReadProblem {

@@ -1,3 +1,8 @@
+/** Returns this many bytes from the platform's random source. */
+export function createRandomBytes(length: number): Uint8Array {
+  return crypto.getRandomValues(new Uint8Array(length));
+}
+
 /** Writes 16 random bytes as a version 4 UUID, with dashes. */
 export function formatUuid(random: Uint8Array): string {
   const hex = Array.from(random, (byte, index) => {

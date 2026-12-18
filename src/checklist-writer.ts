@@ -5,6 +5,11 @@ import {
   renderDynonSkyviewFile,
 } from '@/formats/dynon-skyview.js';
 import {
+  encodeForeflight,
+  foreflightFormat,
+  renderForeflightFile,
+} from '@/formats/foreflight.js';
+import {
   encodeGarminAce,
   garminAceFormat,
   renderGarminAceFile,
@@ -44,7 +49,10 @@ interface FormatWriter {
   format: ChecklistFormat;
   render: (file: ChecklistFile, options: WriteOptions) => RenderedFile;
   /** Turns the contents into the file's bytes. */
-  encode: (contents: string) => Uint8Array | Promise<Uint8Array>;
+  encode: (
+    contents: string,
+    options: WriteOptions,
+  ) => Uint8Array | Promise<Uint8Array>;
 }
 
 const encodeUtf8 = (contents: string) => new TextEncoder().encode(contents);
@@ -66,6 +74,11 @@ const writers: Record<ChecklistFormatId, FormatWriter> = {
     format: garminPilotFormat,
     render: renderGarminPilotFile,
     encode: encodeGarminPilot,
+  },
+  foreflight: {
+    format: foreflightFormat,
+    render: renderForeflightFile,
+    encode: encodeForeflight,
   },
 };
 
@@ -90,7 +103,7 @@ export async function writeChecklistFile(
     ? { status: 'nothingToWrite', losses }
     : {
         status: 'written',
-        bytes: await encode(contents),
+        bytes: await encode(contents, options),
         fileName: format.fileName,
         losses,
       };

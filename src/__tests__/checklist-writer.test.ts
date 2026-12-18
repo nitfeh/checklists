@@ -99,6 +99,7 @@ describe('listFormats', () => {
       ['CHECKLIST.txt', []],
       ['chklist.ace', []],
       ['checklists.gplt', []],
+      ['checklists.fmd', []],
     ]);
   });
 

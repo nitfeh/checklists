@@ -1,5 +1,6 @@
 import { afsFormat } from '@/formats/afs.js';
 import { dynonSkyviewFormat } from '@/formats/dynon-skyview.js';
+import { foreflightFormat } from '@/formats/foreflight.js';
 import { garminAceFormat } from '@/formats/garmin-ace.js';
 import { garminPilotFormat } from '@/formats/garmin-pilot.js';
 import { grtFormat } from '@/formats/grt.js';
@@ -13,5 +14,6 @@ export function listFormats(): ChecklistFormat[] {
     grtFormat,
     garminAceFormat,
     garminPilotFormat,
+    foreflightFormat,
   ];
 }

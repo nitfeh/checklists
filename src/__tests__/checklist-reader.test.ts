@@ -389,8 +389,8 @@ describe('seeded files', () => {
     for (let run = 0; run < 500; run += 1) {
       const file = buildSeededFile(words, 6);
       for (const formatId of checklistFormatIdSchema.options) {
-        if (formatId === 'garminPilot') {
-          continue; // Read asynchronously: see garmin-pilot.test.ts.
+        if (formatId === 'garminPilot' || formatId === 'foreflight') {
+          continue; // Read asynchronously: see their own tests.
         }
         const bytes = await writeText(file, formatId);
         const read = readers[formatId](bytes, options);

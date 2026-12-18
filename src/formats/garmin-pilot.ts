@@ -10,8 +10,13 @@ import { findMetadataLosses } from '@/formats/format-fitting.js';
 import { compressGzip, decompressGzip } from '@/formats/gzip.js';
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import { findTarEntry, packTarEntry } from '@/formats/tar.js';
-import { KEYWORD, LINE_BREAK, keywordTypes } from '@/formats/text-reading.js';
-import { formatUuid } from '@/formats/uuid.js';
+import {
+  KEYWORD,
+  hasSeveralLines,
+  joinLines,
+  readNoteBody,
+} from '@/formats/text-reading.js';
+import { createRandomBytes, formatUuid } from '@/formats/uuid.js';
 import type {
   ChecklistReadProblem,
   ChecklistReadProblemCode,
@@ -108,9 +113,7 @@ function findCompletion(category: ChecklistCategory): number {
 /** Lays out a checklist file as the JSON of one Garmin Pilot binder. */
 export function renderGarminPilotFile(
   file: ChecklistFile,
-  {
-    randomBytes = (length) => crypto.getRandomValues(new Uint8Array(length)),
-  }: WriteOptions,
+  { randomBytes = createRandomBytes }: WriteOptions,
 ): RenderedFile {
   const createId = () => formatUuid(randomBytes(16));
   const { name, losses } = findBinderName(file);
@@ -485,42 +488,4 @@ function readItem(
       ...(response !== '' && { response }),
     },
   ];
-}
-
-/** Reads each line of a note as an item. "CAUTION:" or "WARNING:" holds for the lines below it too, down to an empty line or another keyword, so no part of one is read as a mere note. */
-function readNoteBody(body: string): ChecklistItem[] {
-  const items: ChecklistItem[] = [];
-  let type: 'note' | 'caution' | 'warning' = 'note';
-  // A keyword alone on its line belongs to the text below it.
-  const joined = body.replace(
-    /^([^\S\n\r]*(?:note|caution|warning)\s*:)\s+(?=\S)(?!(?:note|caution|warning)\s*:)/gimu,
-    '$1 ',
-  );
-  for (const line of joined.split(LINE_BREAK)) {
-    const shown = line.trim();
-    if (shown === '') {
-      type = 'note';
-      continue;
-    }
-    const [, keyword = '', text = shown] = KEYWORD.exec(shown) ?? [];
-    type = keywordTypes.get(keyword.toLowerCase()) ?? type;
-    items.push({ type, text });
-  }
-  return items;
-}
-
-/** The lines of a text that are not empty, as one. */
-function joinLines(text: string | null | undefined): string {
-  return splitText(text).join(' ');
-}
-
-function hasSeveralLines(text: string | null | undefined): boolean {
-  return splitText(text).length > 1;
-}
-
-function splitText(text: string | null | undefined): string[] {
-  return (text ?? '')
-    .split(LINE_BREAK)
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
 }

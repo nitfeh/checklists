@@ -1,4 +1,5 @@
 import { readChklst } from '@/formats/chklst-syntax.js';
+import { readForeflight } from '@/formats/foreflight.js';
 import { readGarminAce } from '@/formats/garmin-ace.js';
 import { readGarminPilot } from '@/formats/garmin-pilot.js';
 import { readGrt } from '@/formats/grt.js';
@@ -43,4 +44,12 @@ export function readGarminPilotFile(
   options: ReadOptions,
 ): Promise<ReadChecklistResult> {
   return readGarminPilot(bytes, options);
+}
+
+/** Reads a ForeFlight checklist. Each subgroup is read as a group of the category it is under, and a check item's note as a note item for each of its lines. Never rejects: what it cannot read is left out and reported. */
+export function readForeflightFile(
+  bytes: Uint8Array,
+  options: ReadOptions,
+): Promise<ReadChecklistResult> {
+  return readForeflight(bytes, options);
 }
