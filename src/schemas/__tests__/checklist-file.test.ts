@@ -89,6 +89,77 @@ describe('checklistFileSchema', () => {
   });
 });
 
+describe('ids, versions and origins', () => {
+  const origin = {
+    libraryId: 'club',
+    entryId: '0b1c2d3e-4f50-4617-8899-aabbccddeeff',
+    version: 2,
+    title: 'Before takeoff',
+    items: [{ type: 'challenge', challenge: 'Mixture', response: 'RICH' }],
+  };
+
+  it('accepts a file id, and a checklist with an id, a version and an origin', () => {
+    const shared = {
+      ...file,
+      id: 'club',
+      groups: [
+        {
+          title: 'Normal',
+          category: 'normal',
+          checklists: [
+            {
+              title: 'Before takeoff',
+              items: [],
+              id: 'b-1',
+              version: 3,
+              origin,
+            },
+          ],
+        },
+      ],
+    };
+    expect(checklistFileSchema.parse(shared)).toEqual(shared);
+  });
+
+  it('takes 1 to 64 letters, digits, - and _ for an id', () => {
+    for (const id of ['a', 'A_b-9', 'x'.repeat(64)]) {
+      expect(checklistFileSchema.safeParse({ ...file, id }).success).toBe(true);
+    }
+    for (const id of ['', 'x'.repeat(65), 'a b', 'a.b', 'café']) {
+      expect(checklistFileSchema.safeParse({ ...file, id }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it('wants an id and a version together, the version from 1', () => {
+    const checklist = { title: 'Before takeoff', items: [] };
+    expect(checklistSchema.safeParse({ ...checklist, id: 'b' }).success).toBe(
+      false,
+    );
+    expect(
+      checklistSchema.safeParse({ ...checklist, version: 1 }).success,
+    ).toBe(false);
+    expect(
+      checklistSchema.safeParse({ ...checklist, id: 'b', version: 0 }).success,
+    ).toBe(false);
+    expect(
+      checklistSchema.safeParse({ ...checklist, id: 'b', version: 1.5 })
+        .success,
+    ).toBe(false);
+  });
+
+  it('rejects an origin with a key missing or misspelled', () => {
+    const checklist = { title: 'Before takeoff', items: [] };
+    const { version: _version, ...noVersion } = origin;
+    for (const broken of [noVersion, { ...origin, entry: 'b' }]) {
+      expect(
+        checklistSchema.safeParse({ ...checklist, origin: broken }).success,
+      ).toBe(false);
+    }
+  });
+});
+
 describe('checklistCategorySchema', () => {
   it('lists normal, abnormal and emergency', () => {
     expect(checklistCategorySchema.options).toEqual([

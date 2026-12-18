@@ -112,6 +112,20 @@ export interface MemoryLeftOutLoss extends ItemLocation {
   code: 'memoryLeftOut';
 }
 
+/** An id, and a checklist's version with it, is not written: the file's when there is no location. Only checklist text reports it; a target never does. */
+export interface IdLeftOutLoss {
+  code: 'idLeftOut';
+  groupIndex?: number;
+  checklistIndex?: number;
+}
+
+/** Where a checklist was taken from is not written, so it is no longer tied to its library. Only checklist text reports it; a target never does. */
+export interface OriginLeftOutLoss {
+  code: 'originLeftOut';
+  groupIndex: number;
+  checklistIndex: number;
+}
+
 /** An item's indent is written as spaces, which the display may not show. */
 export interface IndentSpelledOutLoss extends ItemLocation {
   code: 'indentSpelledOut';

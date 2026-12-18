@@ -18,6 +18,7 @@ import {
   readGarminPilotFile,
   readGrtFile,
   writeChecklistFile,
+  writeNclFile,
 } from '@/checklists.js';
 
 const options: ReadOptions = {
@@ -594,6 +595,27 @@ Generator ......... OFF
         options,
       ),
     ).toMatchObject({ status: 'invalid', format: 'checklistFile' });
+  });
+
+  it('reads a .ncl back, and calls a damaged one invalid', async () => {
+    const { bytes, fileName } = writeNclFile(sample, 'Trainer');
+    expect(await readChecklistFile(bytes, fileName, options)).toEqual({
+      status: 'parsed',
+      file: sample,
+      hasErrors: false,
+      format: 'checklistFile',
+    });
+    for (const damaged of [
+      bytes.slice(0, bytes.length - 5),
+      Uint8Array.of(...bytes.slice(0, 20), 0xff, ...bytes.slice(20)),
+    ]) {
+      expect(
+        await readChecklistFile(damaged, 'TRAINER.NCL', options),
+      ).toMatchObject({ status: 'invalid', format: 'checklistFile' });
+      expect(await readChecklistFile(damaged, 'Trainer.json', options)).toEqual(
+        { status: 'unknownFormat' },
+      );
+    }
   });
 
   it('reads nothing from a file whose format cannot be told', async () => {

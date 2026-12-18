@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 import {
   type ChecklistFileParseResult,
   parseChecklistFile,
@@ -119,8 +121,7 @@ export async function readChecklistFile(
     return { status: 'unknownFormat' };
   }
   if (format === 'checklistFile') {
-    const json: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    return { ...parseChecklistFile(json), format };
+    return { ...parseChecklistJson(bytes), format };
   }
   if (format === 'checklistText') {
     const text = new TextDecoder().decode(bytes);
@@ -135,4 +136,25 @@ export async function readChecklistFile(
     };
   }
   return { ...(await readers[format](bytes, options)), status: 'read', format };
+}
+
+/** Reads a checklist file's JSON from its bytes. Bytes that are not UTF-8 or not JSON are `invalid`, with one issue at the root. */
+function parseChecklistJson(bytes: Uint8Array): ChecklistFileParseResult {
+  let json: unknown;
+  try {
+    json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return {
+      status: 'invalid',
+      error: new z.ZodError([
+        {
+          code: 'custom',
+          message: 'Not JSON in UTF-8',
+          path: [],
+          input: undefined,
+        },
+      ]),
+    };
+  }
+  return parseChecklistFile(json);
 }

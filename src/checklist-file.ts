@@ -67,3 +67,23 @@ function findFormatVersion(input: unknown): number | undefined {
   const { formatVersion } = input;
   return typeof formatVersion === 'number' ? formatVersion : undefined;
 }
+
+/** The extension of this package's own checklist file. */
+export const nclExtension = '.ncl';
+
+/** A checklist file written as this package's own: everything it holds, ids and origins included. */
+export interface WrittenNclFile {
+  bytes: Uint8Array<ArrayBuffer>;
+  fileName: string;
+}
+
+/** Writes a checklist file as its JSON, on one line, in UTF-8, named `stem` with `.ncl` after it. `parseChecklistFile` reads it back as the same file. */
+export function writeNclFile(
+  file: ChecklistFile,
+  stem: string,
+): WrittenNclFile {
+  return {
+    bytes: new TextEncoder().encode(JSON.stringify(file)),
+    fileName: `${stem}${nclExtension}`,
+  };
+}

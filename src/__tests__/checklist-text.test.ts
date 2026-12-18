@@ -782,6 +782,49 @@ describe('formatChecklistText with memory items', () => {
   });
 });
 
+describe('formatChecklistText with ids and origins', () => {
+  it('leaves them out and reports each, in the file’s order', () => {
+    const shared: ChecklistFile = {
+      ...buildFile([{ type: 'challenge', challenge: 'Mixture', memory: true }]),
+      id: 'club',
+    };
+    const [group] = shared.groups;
+    const file: ChecklistFile = {
+      ...shared,
+      groups: [
+        {
+          title: 'Normal',
+          category: 'normal',
+          checklists: [
+            {
+              ...group?.checklists[0],
+              title: 'List',
+              items: group?.checklists[0]?.items ?? [],
+              id: 'list',
+              version: 2,
+              origin: {
+                libraryId: 'base',
+                entryId: 'list',
+                version: 1,
+                title: 'List',
+                items: [],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    const { text, losses } = formatChecklistText(file, { memoryMarker: '' });
+    expect(text).toBe('# Normal\n## List\nMixture\n');
+    expect(losses).toEqual([
+      { code: 'idLeftOut' },
+      { code: 'idLeftOut', groupIndex: 0, checklistIndex: 0 },
+      { code: 'originLeftOut', groupIndex: 0, checklistIndex: 0 },
+      { code: 'memoryLeftOut', groupIndex: 0, checklistIndex: 0, itemIndex: 0 },
+    ]);
+  });
+});
+
 describe('memoryMarkerSchema', () => {
   it('accepts a prefix and an empty marker', () => {
     for (const marker of ['!', 'MEMORY:', '[M]', 'M', '-', '']) {

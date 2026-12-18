@@ -3,7 +3,11 @@ import {
   type ChecklistProblemSeverity,
   hasChecklistErrors,
 } from '@/checklist-problems.js';
-import type { MemoryLeftOutLoss } from '@/export-losses.js';
+import type {
+  IdLeftOutLoss,
+  MemoryLeftOutLoss,
+  OriginLeftOutLoss,
+} from '@/export-losses.js';
 import {
   type ChecklistFile,
   type ChecklistMetadata,
@@ -395,10 +399,14 @@ function cleanText(raw: string): string {
   return raw.replace(/\\(.)/gsu, '$1').trim();
 }
 
-/** Checklist text as written, and each memory item written as any other challenge because the memory marker is empty. */
+/** What checklist text leaves out: ids and origins, which only the JSON holds, and memory items when the marker is empty. */
+export type ChecklistTextLoss =
+  IdLeftOutLoss | OriginLeftOutLoss | MemoryLeftOutLoss;
+
+/** Checklist text as written, and what it leaves out, in the file's order. */
 export interface FormattedChecklistText {
   text: string;
-  losses: MemoryLeftOutLoss[];
+  losses: ChecklistTextLoss[];
 }
 
 /** Writes a checklist file as checklist text, with the leaders of each checklist ending in one column. `parseChecklistText` reads it back as the same file, with no problems, given the same options and no losses. */
@@ -407,7 +415,10 @@ export function formatChecklistText(
   options: ChecklistTextOptions = {},
 ): FormattedChecklistText {
   const memoryMarker = options.memoryMarker ?? defaultMemoryMarker;
-  const losses: MemoryLeftOutLoss[] = [];
+  const losses: ChecklistTextLoss[] = [];
+  if (file.id !== undefined) {
+    losses.push({ code: 'idLeftOut' });
+  }
   const lines: string[] = [];
   for (const [label, field] of metadataLabels) {
     const value = file.metadata[field];
@@ -429,6 +440,12 @@ export function formatChecklistText(
         `## ${escapeText(checklist.title)}`,
         ...formatItems(checklist.items, memoryMarker),
       );
+      if (checklist.id !== undefined) {
+        losses.push({ code: 'idLeftOut', groupIndex, checklistIndex });
+      }
+      if (checklist.origin !== undefined) {
+        losses.push({ code: 'originLeftOut', groupIndex, checklistIndex });
+      }
       if (memoryMarker === '') {
         checklist.items.forEach((item, itemIndex) => {
           if (item.type === 'challenge' && item.memory) {

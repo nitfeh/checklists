@@ -151,6 +151,35 @@ describe('listFormats', () => {
     }
   });
 
+  it('reports no id, version or origin, which no format carries', () => {
+    const items: ChecklistItem[] = [
+      { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
+    ];
+    const plain = buildList(items);
+    const shared: ChecklistFile = {
+      ...plain,
+      id: 'club',
+      groups: plain.groups.map((group) => ({
+        ...group,
+        checklists: group.checklists.map((checklist) => ({
+          ...checklist,
+          id: 'list',
+          version: 2,
+          origin: {
+            libraryId: 'base',
+            entryId: 'list',
+            version: 1,
+            title: 'List',
+            items: [],
+          },
+        })),
+      })),
+    };
+    for (const { id } of listFormats()) {
+      expect(findExportLosses(shared, id)).toEqual(findExportLosses(plain, id));
+    }
+  });
+
   it('gives each file name its extension', () => {
     for (const { fileName, extension } of listFormats()) {
       expect(fileName.endsWith(extension)).toBe(true);

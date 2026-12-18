@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { type ChecklistFile, parseChecklistFile } from '@/checklists.js';
+import {
+  type ChecklistFile,
+  nclExtension,
+  parseChecklistFile,
+  writeNclFile,
+} from '@/checklists.js';
 
 const file: ChecklistFile = {
   formatVersion: 1,
@@ -80,5 +85,25 @@ describe('parseChecklistFile', () => {
     for (const input of [undefined, null, 1, 'text', [], true]) {
       expect(parseChecklistFile(input).status).toBe('invalid');
     }
+  });
+});
+
+describe('writeNclFile', () => {
+  it('writes the JSON on one line in UTF-8, named with the stem given', () => {
+    const shared: ChecklistFile = {
+      ...file,
+      id: 'club',
+      metadata: { ...file.metadata, description: 'Révision 2' },
+    };
+    const { bytes, fileName } = writeNclFile(shared, 'N12345');
+    expect(fileName).toBe('N12345.ncl');
+    expect(nclExtension).toBe('.ncl');
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    expect(text).not.toContain('\n');
+    expect(parseChecklistFile(JSON.parse(text))).toEqual({
+      status: 'parsed',
+      file: shared,
+      hasErrors: false,
+    });
   });
 });

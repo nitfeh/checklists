@@ -1,3 +1,4 @@
+import { nclExtension } from '@/checklist-file.js';
 import { listFormats } from '@/checklist-formats.js';
 import { parseChecklistText } from '@/checklist-text.js';
 import { isChklstEntry } from '@/formats/chklst-syntax.js';
@@ -16,7 +17,7 @@ export type DetectedFormat =
  * Finds a file's format from its bytes, then from its name. Undefined when neither tells. Never rejects.
  *
  * - A `CHKLST0.TITLE, …` file is `afs` when its name ends in `.AFD`, in any case, and `dynonSkyview` otherwise: the two are written alike.
- * - A file whose bytes are no format's is taken for the format its name's extension belongs to, when only one format has that extension, so its reader can say what is wrong with it.
+ * - A file whose bytes are no format's is taken for the format its name's extension belongs to, when only one format has that extension, so its reader can say what is wrong with it. A `.ncl` is `checklistFile`.
  */
 export async function detectFormat(
   bytes: Uint8Array,
@@ -51,6 +52,9 @@ export async function detectFormat(
   }
   if (await isForeflightFile(bytes)) {
     return 'foreflight';
+  }
+  if (extension === nclExtension) {
+    return 'checklistFile';
   }
   return extension === undefined
     ? undefined

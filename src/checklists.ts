@@ -1,5 +1,7 @@
 export * from '@/schemas/line.js';
 export * from '@/schemas/checklist-item.js';
+export * from '@/schemas/library-id.js';
+export * from '@/schemas/checklist-origin.js';
 export * from '@/schemas/checklist.js';
 export * from '@/schemas/checklist-group.js';
 export * from '@/schemas/checklist-file.js';
@@ -20,3 +22,6 @@ export * from '@/checklist-writer.js';
 export * from '@/read-problems.js';
 export * from '@/format-detection.js';
 export * from '@/checklist-reader.js';
+export * from '@/checklist-comparison.js';
+export * from '@/library-ids.js';
+export * from '@/library-updates.js';

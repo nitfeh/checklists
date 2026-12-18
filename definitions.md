@@ -84,3 +84,23 @@ In the engine a memory item is a challenge marked `memory`.
 AC 120-71B, ¶5.1.6, p. 5-2.
 
 In the engine a completion line is a checklist's last item that isn't blank, when it holds one of the phrases the caller gives.
+
+## Fleet standardization
+
+> Operators should standardize checklist items and the sequence of items to the extent allowed by individual aircraft differences across all aircraft in the fleet.
+
+FAA 1995, p. 32. The same page adds:
+
+> The FAA will not normally approve placing an item on a checklist which is not required for a specific aircraft solely because the item is required in other aircraft of the fleet.
+
+In the engine a library holds the checklists several aircraft share, each an entry with an id and a version. An aircraft's checklist taken from one carries its origin: the entry, its version, and its title and items as taken.
+
+## Aircraft differences
+
+> Operators are required, by the FAA, to account in the aircraft checklist for differences in various series of aircraft or in installed equipment.
+
+FAA 1995, p. 44. The same paragraph:
+
+> When there are a significant number of differences, operators should prepare separate checklists for each series of aircraft.
+
+In the engine each aircraft keeps a whole checklist of its own. Its local changes are what differs between the checklist as taken and the checklist now, whatever their cause.
