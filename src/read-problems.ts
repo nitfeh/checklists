@@ -18,7 +18,7 @@ import type { ChecklistFile } from '@/schemas/checklist-file.js';
  * - `missingGroupTitle`: a group with no title, or a checklist in no group. It gets the title the caller gives normal checklists.
  * - `missingEnd`: a file with no end line. What followed the last line is lost.
  * - `checksumMismatch`: a file whose bytes are not the ones its checksum was made from. Any line may differ from what was written.
- * - `unreadableContents`: a packed file that is damaged, or does not hold what its format does. Nothing is read.
+ * - `unreadableContents`: a packed file that is damaged, unpacks to more than 16 MiB, or does not hold what its format does. Nothing is read.
  * - `missingReference`: an item or a checklist the file refers to and does not hold.
  * - `otherBinderLeftOut`: a set of checklists after the first. Only the first is read, so two aircraft are never mixed.
  * - `liveDataLeftOut`: an item that shows live data, read as a challenge.

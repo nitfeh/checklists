@@ -48,7 +48,7 @@ export function readGarminAceFile(
   return readGarminAce(bytes, options);
 }
 
-/** Reads a Garmin Pilot checklist binder. Checklists are gathered into a group for each section they are shown in, with the title given for it. Whether an item was checked is not read. Never rejects: what it cannot read is left out and reported. */
+/** Reads a Garmin Pilot checklist binder. Checklists are gathered into a group for each section they are shown in, with the title given for it. Whether an item was checked is not read, and a file that unpacks to more than 16 MiB is not read at all. Never rejects: what it cannot read is left out and reported. */
 export function readGarminPilotFile(
   bytes: Uint8Array,
   options: ReadOptions,

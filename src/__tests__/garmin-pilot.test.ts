@@ -16,7 +16,11 @@ import {
   writeOptionsSchema,
 } from '@/checklists.js';
 import { encodeGarminPilot } from '@/formats/garmin-pilot.js';
-import { compressGzip, decompressGzip } from '@/formats/gzip.js';
+import {
+  MAX_UNPACKED_LENGTH,
+  compressGzip,
+  decompressGzip,
+} from '@/formats/gzip.js';
 import { findTarEntry, packTarEntry } from '@/formats/tar.js';
 
 // The four challenges and their responses are the examples of GAMA Specification No. 1,
@@ -785,6 +789,9 @@ describe('readGarminPilotFile', () => {
       await encodeGarminPilot('null'),
       await encodeGarminPilot(
         JSON.stringify({ ...buildContent([]), type: 'other' }),
+      ),
+      await encodeGarminPilot(
+        JSON.stringify(buildContent([])) + ' '.repeat(MAX_UNPACKED_LENGTH),
       ),
     ];
     for (const bytes of files) {
