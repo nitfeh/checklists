@@ -9,9 +9,13 @@ import {
   checklistFormatIdSchema,
   findExportLosses,
   listFormats,
+  parseChecklistText,
   readAfsFile,
+  readChecklistFile,
   readDynonSkyviewFile,
+  readForeflightFile,
   readGarminAceFile,
+  readGarminPilotFile,
   readGrtFile,
   writeChecklistFile,
 } from '@/checklists.js';
@@ -458,6 +462,127 @@ describe('seeded files', () => {
           losses.some(({ code }) => code === 'characterLost'),
         );
       }
+    }
+  });
+});
+
+describe('readChecklistFile', () => {
+  // The four challenges and their responses are the examples of GAMA Specification No. 1,
+  // §3.5 and §4.5. Everything else is ours.
+  const sampleText = `Aircraft: Trainer
+Registration: N12345
+
+# Normal
+## Before takeoff
+Mixture ............ RICH
+Carburetor Heat .... COLD
+  NOTE: Check the placard.
+
+Takeoff briefing
+
+# Emergency
+## Electrical fire
+WARNING: Land as soon as possible.
+Battery Switch .... OFF
+Generator ......... OFF
+`;
+  const sample = parseChecklistText(sampleText).file;
+  const allReaders = {
+    ...readers,
+    garminPilot: readGarminPilotFile,
+    foreflight: readForeflightFile,
+  };
+
+  it.each(checklistFormatIdSchema.options)(
+    'reads %s as its own reader does',
+    async (format) => {
+      const written = await writeChecklistFile(sample, format, {
+        randomBytes: (length) => new Uint8Array(length).fill(7),
+      });
+      if (written.status !== 'written') {
+        throw new Error(`nothing written for ${format}`);
+      }
+      expect(
+        await readChecklistFile(written.bytes, written.fileName, options),
+      ).toEqual({
+        ...(await allReaders[format](written.bytes, options)),
+        status: 'read',
+        format,
+      });
+    },
+  );
+
+  it.each([
+    ['chklist.ace', 'garminAce', 'wrongSignature'],
+    ['checklists.gplt', 'garminPilot', 'wrongSignature'],
+    ['checklists.fmd', 'foreflight', 'unreadableContents'],
+  ])(
+    'reports damaged bytes named %s as a damaged %s file',
+    async (fileName, format, code) => {
+      const bytes = Uint8Array.from({ length: 48 }, (_, index) => index);
+      const result = await readChecklistFile(bytes, fileName, options);
+      expect(result).toMatchObject({ status: 'read', format, hasErrors: true });
+      expect('problems' in result && result.problems[0]?.code).toBe(code);
+    },
+  );
+
+  it('reads checklist text with its problems at a line and column', async () => {
+    const text = `${sampleText}#### Too deep\n`;
+    const result = await readChecklistFile(
+      new TextEncoder().encode(text),
+      'checklists.txt',
+      options,
+    );
+    expect(result).toEqual({
+      ...parseChecklistText(text),
+      status: 'read',
+      format: 'checklistText',
+    });
+    expect('problems' in result && result.problems).toEqual([
+      { code: 'headingTooDeep', severity: 'error', line: 17, column: 1 },
+    ]);
+  });
+
+  it('reads a checklist file with the three outcomes of parseChecklistFile', async () => {
+    const encodeJson = (json: unknown) =>
+      new TextEncoder().encode(JSON.stringify(json));
+    expect(
+      await readChecklistFile(encodeJson(sample), undefined, options),
+    ).toEqual({
+      status: 'parsed',
+      file: sample,
+      hasErrors: false,
+      format: 'checklistFile',
+    });
+    expect(
+      await readChecklistFile(
+        encodeJson({ ...sample, formatVersion: 99 }),
+        undefined,
+        options,
+      ),
+    ).toEqual({
+      status: 'unsupportedFormatVersion',
+      formatVersion: 99,
+      format: 'checklistFile',
+    });
+    expect(
+      await readChecklistFile(
+        encodeJson({ ...sample, extra: true }),
+        undefined,
+        options,
+      ),
+    ).toMatchObject({ status: 'invalid', format: 'checklistFile' });
+  });
+
+  it('reads nothing from a file whose format cannot be told', async () => {
+    for (const [bytes, fileName] of [
+      [new Uint8Array(), undefined],
+      [new TextEncoder().encode('Remember to call home.'), 'notes.txt'],
+      [Uint8Array.from({ length: 48 }, (_, index) => index), 'image.png'],
+    ] as const) {
+      expect(await readChecklistFile(bytes, fileName, options)).toEqual({
+        status: 'unknownFormat',
+      });
     }
   });
 });

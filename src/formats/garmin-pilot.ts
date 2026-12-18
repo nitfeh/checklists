@@ -7,7 +7,11 @@ import type {
   MissingNameLoss,
 } from '@/export-losses.js';
 import { findMetadataLosses } from '@/formats/format-fitting.js';
-import { compressGzip, decompressGzip } from '@/formats/gzip.js';
+import {
+  compressGzip,
+  decompressGzip,
+  hasGzipSignature,
+} from '@/formats/gzip.js';
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import { findTarEntry, packTarEntry } from '@/formats/tar.js';
 import {
@@ -57,7 +61,6 @@ export const garminPilotFormat: ChecklistFormat = {
 };
 
 const ENTRY_NAME = 'content.json';
-const GZIP_MAGIC = [0x1f, 0x8b];
 const VERSION = 1;
 
 const CHECK_ITEM = 0;
@@ -298,7 +301,7 @@ export async function readGarminPilot(
     problems.push({ code, severity, ...(location && { location }) });
   };
 
-  if (!GZIP_MAGIC.every((byte, index) => bytes[index] === byte)) {
+  if (!hasGzipSignature(bytes)) {
     report('wrongSignature', 'error');
     return buildResult();
   }

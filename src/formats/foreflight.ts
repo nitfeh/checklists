@@ -330,6 +330,11 @@ export async function readForeflight(
 }
 
 /** Decrypts a file down to its JSON. Undefined when any layer of it is damaged or is something else. */
+/** Whether the bytes decrypt to a ForeFlight checklist. */
+export async function isForeflightFile(bytes: Uint8Array): Promise<boolean> {
+  return (await decryptContent(bytes)) !== undefined;
+}
+
 async function decryptContent(
   bytes: Uint8Array,
 ): Promise<ForeflightContent | undefined> {

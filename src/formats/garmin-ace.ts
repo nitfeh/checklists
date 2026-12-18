@@ -217,6 +217,11 @@ function computeChecksum(bytes: Uint8Array): number[] {
   return [0, 8, 16, 24].map((shift) => (complement >>> shift) & 0xff);
 }
 
+/** Whether the bytes start as a Garmin avionics checklist file does. */
+export function hasGarminAceSignature(bytes: Uint8Array): boolean {
+  return hasBytesAt(bytes, MAGIC, 0);
+}
+
 /** Reads a Garmin avionics checklist file. Its first ten bytes count as line 1. */
 export function readGarminAce(
   bytes: Uint8Array,
@@ -231,7 +236,7 @@ export function readGarminAce(
     hasErrors: hasChecklistErrors(problems),
   });
 
-  if (bytes.length < START_LENGTH || !hasBytesAt(bytes, MAGIC, 0)) {
+  if (bytes.length < START_LENGTH || !hasGarminAceSignature(bytes)) {
     problems.push({ code: 'wrongSignature', severity: 'error', line: 1 });
     return buildResult();
   }

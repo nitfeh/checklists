@@ -14,4 +14,5 @@ export * from '@/export-losses.js';
 export * from '@/text-fitting.js';
 export * from '@/checklist-writer.js';
 export * from '@/read-problems.js';
+export * from '@/format-detection.js';
 export * from '@/checklist-reader.js';

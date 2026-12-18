@@ -36,6 +36,11 @@ export const grtFormat: ChecklistFormat = {
 const LIST = /^\s*(?:check)?list(?![\p{L}\p{N}])\s?(.*)$/iu;
 const ITEM = /^\s*item(?![\p{L}\p{N}])\s?(.*)$/iu;
 
+/** Whether a line starts a checklist, with either keyword. */
+export function isGrtListLine(line: string): boolean {
+  return LIST.test(line);
+}
+
 /** Lays out a checklist file for GRT. */
 export function renderGrtFile(
   file: ChecklistFile,

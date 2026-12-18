@@ -1,9 +1,19 @@
+import {
+  type ChecklistFileParseResult,
+  parseChecklistFile,
+} from '@/checklist-file.js';
+import {
+  type ParsedChecklistText,
+  parseChecklistText,
+} from '@/checklist-text.js';
+import { detectFormat } from '@/format-detection.js';
 import { readChklst } from '@/formats/chklst-syntax.js';
 import { readForeflight } from '@/formats/foreflight.js';
 import { readGarminAce } from '@/formats/garmin-ace.js';
 import { readGarminPilot } from '@/formats/garmin-pilot.js';
 import { readGrt } from '@/formats/grt.js';
 import type { ReadChecklistResult } from '@/read-problems.js';
+import type { ChecklistFormatId } from '@/schemas/checklist-format.js';
 import type { ReadOptions } from '@/schemas/format-options.js';
 
 /** Reads a Dynon SkyView checklist file. Never throws: a line it cannot read is left out and reported. */
@@ -52,4 +62,69 @@ export function readForeflightFile(
   options: ReadOptions,
 ): Promise<ReadChecklistResult> {
   return readForeflight(bytes, options);
+}
+
+/** Another tool's file, read by its format's reader. */
+export type ReadFormatFileResult = ReadChecklistResult & {
+  status: 'read';
+  format: ChecklistFormatId;
+};
+
+/** Checklist text, read by `parseChecklistText`. */
+export type ReadChecklistTextResult = ParsedChecklistText & {
+  status: 'read';
+  format: 'checklistText';
+};
+
+/** A checklist file's JSON, read by `parseChecklistFile`. */
+export type ReadChecklistJsonResult = ChecklistFileParseResult & {
+  format: 'checklistFile';
+};
+
+/** A file whose format could not be told. Nothing is read. */
+export interface UnknownChecklistFormat {
+  status: 'unknownFormat';
+}
+
+/** The outcome of reading a file of any format: the result its reader gives, with the format it was read as. */
+export type ReadAnyChecklistFileResult =
+  | ReadFormatFileResult
+  | ReadChecklistTextResult
+  | ReadChecklistJsonResult
+  | UnknownChecklistFormat;
+
+const readers: Record<
+  ChecklistFormatId,
+  (
+    bytes: Uint8Array,
+    options: ReadOptions,
+  ) => ReadChecklistResult | Promise<ReadChecklistResult>
+> = {
+  dynonSkyview: readDynonSkyviewFile,
+  afs: readAfsFile,
+  grt: readGrtFile,
+  garminAce: readGarminAceFile,
+  garminPilot: readGarminPilotFile,
+  foreflight: readForeflightFile,
+};
+
+/** Reads a file of any format this package reads, found by `detectFormat` from its bytes and its name. Never rejects. */
+export async function readChecklistFile(
+  bytes: Uint8Array,
+  fileName: string | undefined,
+  options: ReadOptions,
+): Promise<ReadAnyChecklistFileResult> {
+  const format = await detectFormat(bytes, fileName);
+  if (format === undefined) {
+    return { status: 'unknownFormat' };
+  }
+  if (format === 'checklistFile') {
+    const json: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return { ...parseChecklistFile(json), format };
+  }
+  if (format === 'checklistText') {
+    const text = new TextDecoder().decode(bytes);
+    return { ...parseChecklistText(text), status: 'read', format };
+  }
+  return { ...(await readers[format](bytes, options)), status: 'read', format };
 }

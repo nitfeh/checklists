@@ -15,6 +15,11 @@ import type { ReadOptions } from '@/schemas/format-options.js';
 
 const ENTRY = /^\s*CHKLST(\d+)\.(?:TITLE|LINE(\d+))\s*(?:, ?(.*))?$/iu;
 
+/** Whether a line is a checklist's title or one of its lines. */
+export function isChklstEntry(line: string): boolean {
+  return ENTRY.test(line);
+}
+
 /** What stands in front of a line's text. Checklists count from 0 and lines from 1; line 0 is the title. */
 export function formatChklstPrefix(
   checklistNumber: number,

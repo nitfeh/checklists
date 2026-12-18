@@ -1,3 +1,10 @@
+const GZIP_MAGIC = [0x1f, 0x8b];
+
+/** Whether the bytes start as gzip does. */
+export function hasGzipSignature(bytes: Uint8Array): boolean {
+  return GZIP_MAGIC.every((byte, index) => bytes[index] === byte);
+}
+
 export function compressGzip(bytes: Uint8Array): Promise<Uint8Array> {
   return pipeBytes(bytes, new CompressionStream('gzip'));
 }
