@@ -543,6 +543,28 @@ Generator ......... OFF
     ]);
   });
 
+  it('reads memory items in checklist text with the marker it is given', async () => {
+    const text = sampleText.replace('Battery Switch', 'MEMORY: Battery Switch');
+    const result = await readChecklistFile(
+      new TextEncoder().encode(text),
+      'checklists.txt',
+      { ...options, memoryMarker: 'MEMORY:' },
+    );
+    expect(result).toEqual({
+      ...parseChecklistText(text, { memoryMarker: 'MEMORY:' }),
+      status: 'read',
+      format: 'checklistText',
+    });
+    expect(
+      'file' in result && result.file.groups[1]?.checklists[0]?.items[1],
+    ).toEqual({
+      type: 'challenge',
+      challenge: 'Battery Switch',
+      response: 'OFF',
+      memory: true,
+    });
+  });
+
   it('reads a checklist file with the three outcomes of parseChecklistFile', async () => {
     const encodeJson = (json: unknown) =>
       new TextEncoder().encode(JSON.stringify(json));

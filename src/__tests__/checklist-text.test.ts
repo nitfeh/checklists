@@ -4,8 +4,10 @@ import {
   type ChecklistCategory,
   type ChecklistFile,
   type ChecklistItem,
+  type ChecklistTextOptions,
   checklistFileSchema,
   formatChecklistText,
+  memoryMarkerSchema,
   parseChecklistText,
 } from '@/checklists.js';
 
@@ -68,9 +70,17 @@ const sampleFile: ChecklistFile = {
   ],
 };
 
+/** The text `formatChecklistText` writes. */
+function formatText(file: ChecklistFile, options?: ChecklistTextOptions) {
+  return formatChecklistText(file, options).text;
+}
+
 /** Reads the items of one checklist written under a group and a checklist heading. */
-function parseItems(lines: string) {
-  const { file, problems } = parseChecklistText(`# Normal\n## List\n${lines}`);
+function parseItems(lines: string, options?: ChecklistTextOptions) {
+  const { file, problems } = parseChecklistText(
+    `# Normal\n## List\n${lines}`,
+    options,
+  );
   return { items: file.groups[0]?.checklists[0]?.items, problems };
 }
 
@@ -473,6 +483,65 @@ describe('parseChecklistText', () => {
     });
   });
 
+  describe('memory items', () => {
+    it('reads ! as a memory item, with or without a space after it', () => {
+      expect(
+        parseItems('! Mixture .... IDLE CUTOFF\n  !Fuel\n-> ! Master <-').items,
+      ).toEqual([
+        {
+          type: 'challenge',
+          challenge: 'Mixture',
+          response: 'IDLE CUTOFF',
+          memory: true,
+        },
+        { type: 'challenge', challenge: 'Fuel', memory: true, indent: 1 },
+        {
+          type: 'challenge',
+          challenge: 'Master',
+          memory: true,
+          centered: true,
+        },
+      ]);
+    });
+
+    it('reads the marker the caller gives, in any case, and ! as text then', () => {
+      expect(
+        parseItems('memory: Mixture .... IDLE\n! Fuel', {
+          memoryMarker: 'MEMORY:',
+        }).items,
+      ).toEqual([
+        {
+          type: 'challenge',
+          challenge: 'Mixture',
+          response: 'IDLE',
+          memory: true,
+        },
+        { type: 'challenge', challenge: '! Fuel' },
+      ]);
+    });
+
+    it('needs a space after a marker that ends in a letter', () => {
+      expect(
+        parseItems('M Mixture\nMaster', { memoryMarker: 'M' }).items,
+      ).toEqual([
+        { type: 'challenge', challenge: 'Mixture', memory: true },
+        { type: 'challenge', challenge: 'Master' },
+      ]);
+    });
+
+    it('reads no memory items with an empty marker', () => {
+      expect(parseItems('! Mixture', { memoryMarker: '' }).items).toEqual([
+        { type: 'challenge', challenge: '! Mixture' },
+      ]);
+    });
+
+    it('reports a marker with nothing after it', () => {
+      expect(parseItems('Fuel\n  !  ').problems).toEqual([
+        { code: 'missingText', severity: 'error', line: 4, column: 4 },
+      ]);
+    });
+  });
+
   describe('escapes', () => {
     it('reads a marker after a backslash as part of a challenge', () => {
       const { items, problems } = parseItems(
@@ -522,18 +591,16 @@ describe('parseChecklistText', () => {
 
 describe('formatChecklistText', () => {
   it('writes the sample as it was read', () => {
-    expect(formatChecklistText(sampleFile)).toBe(sample);
+    expect(formatText(sampleFile)).toBe(sample);
   });
 
   it('writes a file with nothing in it as empty text', () => {
-    expect(
-      formatChecklistText({ formatVersion: 1, metadata: {}, groups: [] }),
-    ).toBe('');
+    expect(formatText({ formatVersion: 1, metadata: {}, groups: [] })).toBe('');
   });
 
   it('writes the metadata in its order, then an empty line', () => {
     expect(
-      formatChecklistText({
+      formatText({
         formatVersion: 1,
         metadata: {
           copyright: 'Club',
@@ -556,7 +623,7 @@ describe('formatChecklistText', () => {
       items: [{ type: 'challenge' as const, challenge: 'Mixture' }],
     });
     expect(
-      formatChecklistText({
+      formatText({
         formatVersion: 1,
         metadata: {},
         groups: [
@@ -573,7 +640,7 @@ describe('formatChecklistText', () => {
 
   it('writes a tag only when the title names another category', () => {
     const write = (title: string, category: ChecklistCategory) =>
-      formatChecklistText({
+      formatText({
         formatVersion: 1,
         metadata: {},
         groups: [{ title, category, checklists: [] }],
@@ -590,7 +657,7 @@ describe('formatChecklistText', () => {
 
   it('ends the leaders of a checklist in one column, four dots at least', () => {
     expect(
-      formatChecklistText(
+      formatText(
         buildFile([
           { type: 'challenge', challenge: 'A', response: 'ON' },
           {
@@ -611,7 +678,7 @@ describe('formatChecklistText', () => {
   it('leaves a challenge of more than 44 characters out of the column', () => {
     const long = 'A'.repeat(45);
     expect(
-      formatChecklistText(
+      formatText(
         buildFile([
           { type: 'challenge', challenge: long, response: 'ON' },
           { type: 'challenge', challenge: 'Abc', response: 'OFF' },
@@ -622,7 +689,7 @@ describe('formatChecklistText', () => {
 
   it('writes each type of item with its marker', () => {
     expect(
-      formatChecklistText(
+      formatText(
         buildFile([
           { type: 'title', text: 'Engine' },
           { type: 'text', text: 'Both magnetos', indent: 2 },
@@ -647,18 +714,14 @@ describe('formatChecklistText', () => {
     const mixture: ChecklistItem = { type: 'challenge', challenge: 'Mixture' };
     const blank: ChecklistItem = { type: 'blank' };
     expect(
-      formatChecklistText(
-        buildFile([blank, blank, mixture, blank, mixture, blank]),
-      ),
+      formatText(buildFile([blank, blank, mixture, blank, mixture, blank])),
     ).toBe('# Normal\n## List\n---\n\nMixture\n\nMixture\n---\n');
-    expect(formatChecklistText(buildFile([blank]))).toBe(
-      '# Normal\n## List\n---\n',
-    );
+    expect(formatText(buildFile([blank]))).toBe('# Normal\n## List\n---\n');
   });
 
   it('escapes what would read as something else', () => {
     expect(
-      formatChecklistText(
+      formatText(
         buildFile([
           { type: 'challenge', challenge: '# Engine' },
           { type: 'challenge', challenge: 'Note: twice' },
@@ -676,9 +739,77 @@ describe('formatChecklistText', () => {
   });
 });
 
+describe('formatChecklistText with memory items', () => {
+  const items: ChecklistItem[] = [
+    { type: 'challenge', challenge: 'Mixture', response: 'IDLE', memory: true },
+    { type: 'challenge', challenge: '! Fuel', indent: 1 },
+    { type: 'challenge', challenge: 'Master', memory: true, centered: true },
+  ];
+
+  it('writes ! before a memory item and escapes a challenge that starts with it', () => {
+    expect(formatChecklistText(buildFile(items))).toEqual({
+      text: '# Normal\n## List\n! Mixture .... IDLE\n  \\! Fuel\n-> ! Master <-\n',
+      losses: [],
+    });
+  });
+
+  it('writes the marker the caller gives', () => {
+    expect(formatText(buildFile(items), { memoryMarker: '[M]' })).toBe(
+      '# Normal\n## List\n[M] Mixture .... IDLE\n  ! Fuel\n-> [M] Master <-\n',
+    );
+  });
+
+  it('writes memory items as challenges with an empty marker, and reports each', () => {
+    expect(formatChecklistText(buildFile(items), { memoryMarker: '' })).toEqual(
+      {
+        text: '# Normal\n## List\nMixture .... IDLE\n  ! Fuel\n-> Master <-\n',
+        losses: [
+          {
+            code: 'memoryLeftOut',
+            groupIndex: 0,
+            checklistIndex: 0,
+            itemIndex: 0,
+          },
+          {
+            code: 'memoryLeftOut',
+            groupIndex: 0,
+            checklistIndex: 0,
+            itemIndex: 2,
+          },
+        ],
+      },
+    );
+  });
+});
+
+describe('memoryMarkerSchema', () => {
+  it('accepts a prefix and an empty marker', () => {
+    for (const marker of ['!', 'MEMORY:', '[M]', 'M', '-', '']) {
+      expect(memoryMarkerSchema.safeParse(marker).success).toBe(true);
+    }
+  });
+
+  it('rejects a marker the text already reads as something else', () => {
+    for (const marker of [
+      '# ',
+      '#M',
+      '>',
+      '->',
+      '---',
+      'note:',
+      'Caution',
+      'a b',
+      '\\',
+      ' !',
+    ]) {
+      expect(memoryMarkerSchema.safeParse(marker).success, marker).toBe(false);
+    }
+  });
+});
+
 describe('formatChecklistText, then parseChecklistText', () => {
   it('gives the sample back', () => {
-    expect(parseChecklistText(formatChecklistText(sampleFile))).toEqual({
+    expect(parseChecklistText(formatText(sampleFile))).toEqual({
       file: sampleFile,
       problems: [],
       hasErrors: false,
@@ -731,6 +862,10 @@ describe('formatChecklistText, then parseChecklistText', () => {
     'non-normal',
     'é',
     'ع',
+    '!',
+    '[m]',
+    'MEMORY:',
+    'M',
     '🛩️',
     '%16%',
     '~',
@@ -755,6 +890,7 @@ describe('formatChecklistText, then parseChecklistText', () => {
       }
       return roll < 0.5 ? { indent: 1 + Math.floor(random() * 4) } : {};
     };
+    const buildMemory = () => (random() < 0.3 ? { memory: true as const } : {});
     const buildItem = (): ChecklistItem => {
       const type = pick([
         'challenge',
@@ -772,12 +908,18 @@ describe('formatChecklistText, then parseChecklistText', () => {
         case 'blank':
           return { type };
         case 'challenge':
-          return { type, challenge: buildLine(), ...buildLayout() };
+          return {
+            type,
+            challenge: buildLine(),
+            ...buildMemory(),
+            ...buildLayout(),
+          };
         case 'response':
           return {
             type: 'challenge',
             challenge: buildLine(),
             response: buildLine(),
+            ...buildMemory(),
             ...buildLayout(),
           };
         default:
@@ -808,15 +950,18 @@ describe('formatChecklistText, then parseChecklistText', () => {
     }));
   }
 
-  it('gives 2,000 seeded files of awkward text back, with no problems', () => {
-    for (const file of buildFiles(2000)) {
+  it('gives 2,000 seeded files of awkward text back, with no problems, whatever the memory marker', () => {
+    const markers = ['!', 'MEMORY:', '[M]', 'M', '-', '..', '<-'];
+    buildFiles(2000).forEach((file, index) => {
+      const options = { memoryMarker: markers[index % markers.length] ?? '!' };
       expect(checklistFileSchema.parse(file)).toEqual(file);
-      const text = formatChecklistText(file);
-      expect(parseChecklistText(text), text).toEqual({
+      const { text, losses } = formatChecklistText(file, options);
+      expect(losses).toEqual([]);
+      expect(parseChecklistText(text, options), text).toEqual({
         file,
         problems: [],
         hasErrors: false,
       });
-    }
+    });
   });
 });

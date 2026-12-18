@@ -52,6 +52,7 @@ export const garminAceFormat: ChecklistFormat = {
   ],
   carriesIndent: true,
   carriesCentering: true,
+  carriesMemory: false,
   widths: [],
   characters: { excluded: '~', added: '' },
 };
@@ -149,6 +150,9 @@ export function renderGarminAceFile(file: ChecklistFile): RenderedFile {
       const location = { groupIndex, checklistIndex };
       lines.push(`(0${fit([title], location).join('')}`);
       items.forEach((item, itemIndex) => {
+        if (item.type === 'challenge' && item.memory) {
+          losses.push({ code: 'memoryLeftOut', ...location, itemIndex });
+        }
         lines.push(
           formatItem(item, (parts) => fit(parts, { ...location, itemIndex })),
         );

@@ -16,6 +16,7 @@ export const dynonSkyviewFormat: ChecklistFormat = {
   itemTypes: ['challenge', 'blank'],
   carriesIndent: false,
   carriesCentering: false,
+  carriesMemory: false,
   widths: [31, 40],
   characters: {
     excluded: '|',

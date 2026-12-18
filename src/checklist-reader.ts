@@ -124,7 +124,15 @@ export async function readChecklistFile(
   }
   if (format === 'checklistText') {
     const text = new TextDecoder().decode(bytes);
-    return { ...parseChecklistText(text), status: 'read', format };
+    const { memoryMarker } = options;
+    return {
+      ...parseChecklistText(
+        text,
+        memoryMarker === undefined ? {} : { memoryMarker },
+      ),
+      status: 'read',
+      format,
+    };
   }
   return { ...(await readers[format](bytes, options)), status: 'read', format };
 }

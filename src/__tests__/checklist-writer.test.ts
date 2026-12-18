@@ -123,6 +123,33 @@ describe('listFormats', () => {
     }
   });
 
+  it('reports each memory item, since no format marks one', () => {
+    const file = buildList([
+      {
+        type: 'challenge',
+        challenge: 'Mixture',
+        response: 'IDLE',
+        memory: true,
+      },
+      { type: 'challenge', challenge: 'Fuel', response: 'OFF' },
+    ]);
+    for (const { id, carriesMemory } of listFormats()) {
+      expect(carriesMemory).toBe(false);
+      expect(
+        findExportLosses(file, id).filter(
+          ({ code }) => code === 'memoryLeftOut',
+        ),
+      ).toEqual([
+        {
+          code: 'memoryLeftOut',
+          groupIndex: 0,
+          checklistIndex: 0,
+          itemIndex: 0,
+        },
+      ]);
+    }
+  });
+
   it('gives each file name its extension', () => {
     for (const { fileName, extension } of listFormats()) {
       expect(fileName.endsWith(extension)).toBe(true);

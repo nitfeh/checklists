@@ -191,6 +191,9 @@ function renderItem(
       type: item.type,
     });
   }
+  if (item.type === 'challenge' && item.memory) {
+    losses.push({ code: 'memoryLeftOut', ...location });
+  }
   if (item.centered) {
     losses.push({ code: 'centeringLeftOut', ...location });
   }

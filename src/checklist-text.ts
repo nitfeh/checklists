@@ -3,6 +3,7 @@ import {
   type ChecklistProblemSeverity,
   hasChecklistErrors,
 } from '@/checklist-problems.js';
+import type { MemoryLeftOutLoss } from '@/export-losses.js';
 import {
   type ChecklistFile,
   type ChecklistMetadata,
@@ -13,6 +14,10 @@ import {
   checklistCategorySchema,
 } from '@/schemas/checklist-group.js';
 import { type ChecklistItem, maxIndent } from '@/schemas/checklist-item.js';
+import {
+  type ChecklistTextOptions,
+  defaultMemoryMarker,
+} from '@/schemas/checklist-text-options.js';
 import type { Checklist } from '@/schemas/checklist.js';
 
 /**
@@ -93,11 +98,16 @@ const MIN_LEADER_DOTS = 4;
  * - `## title` starts a checklist. `### text` is a title item.
  * - `NOTE:`, `CAUTION:` and `WARNING:`, in any case, start those items. `> ` starts a text item.
  * - Any other line is a challenge. A leader, two or more dots with a space before and a space or the end after, parts it from its response.
+ * - The memory marker, `!` unless `options` gives another, starts a memory item: the challenge after it. A marker that ends in a letter or a digit needs a space after it.
  * - An empty line between two items of a checklist is a blank item. `---` is a blank item anywhere.
  * - Two leading spaces, or a tab, are one indent level. `-> … <-` centers a line.
  * - `\` makes the next character literal.
  */
-export function parseChecklistText(text: string): ParsedChecklistText {
+export function parseChecklistText(
+  text: string,
+  options: ChecklistTextOptions = {},
+): ParsedChecklistText {
+  const memoryMarker = options.memoryMarker ?? defaultMemoryMarker;
   const metadata: ChecklistMetadata = {};
   const groups: ChecklistGroup[] = [];
   const problems: ChecklistTextProblem[] = [];
@@ -159,7 +169,7 @@ export function parseChecklistText(text: string): ParsedChecklistText {
       continue;
     }
 
-    const item = readItem(content, column, report);
+    const item = readItem(content, column, memoryMarker, report);
     if (!item) {
       continue;
     }
@@ -249,6 +259,7 @@ function readMetadataLine(
 function readItem(
   content: string,
   column: number,
+  memoryMarker: string,
   report: Report,
 ): ChecklistItem | undefined {
   const isCentered =
@@ -265,6 +276,15 @@ function readItem(
   }
   if (BLANK_MARK.test(body)) {
     return { type: 'blank' };
+  }
+  const afterMarker = findAfterMarker(body, memoryMarker);
+  if (afterMarker !== undefined) {
+    return readChallenge(
+      afterMarker,
+      bodyColumn + body.length - afterMarker.length,
+      { memory: true as const, ...layout },
+      report,
+    );
   }
 
   const readText = (
@@ -297,6 +317,15 @@ function readItem(
     return readText(keywordType, keyword?.[2] ?? '');
   }
 
+  return readChallenge(body, bodyColumn, layout, report);
+}
+
+function readChallenge(
+  body: string,
+  bodyColumn: number,
+  flags: { memory?: true; centered?: true },
+  report: Report,
+): ChecklistItem | undefined {
   const [rawChallenge, rawResponse] = splitAtLeader(body);
   const challenge = cleanText(rawChallenge);
   const response = cleanText(rawResponse ?? '');
@@ -308,8 +337,23 @@ function readItem(
     type: 'challenge',
     challenge,
     ...(response === '' ? {} : { response }),
-    ...layout,
+    ...flags,
   };
+}
+
+/** The text after a memory marker at the start of a line, with no space before it. Undefined when the line doesn't start with the marker, or the marker is empty. */
+function findAfterMarker(body: string, marker: string): string | undefined {
+  if (
+    marker === '' ||
+    body.slice(0, marker.length).toLowerCase() !== marker.toLowerCase()
+  ) {
+    return undefined;
+  }
+  const rest = body.slice(marker.length);
+  if (/[\p{L}\p{N}]$/u.test(marker) && rest !== '' && !/^\s/u.test(rest)) {
+    return undefined;
+  }
+  return rest.trimStart();
 }
 
 /** Parts a line at its first leader that no `\` escapes. */
@@ -351,8 +395,19 @@ function cleanText(raw: string): string {
   return raw.replace(/\\(.)/gsu, '$1').trim();
 }
 
-/** Writes a checklist file as checklist text, with the leaders of each checklist ending in one column. `parseChecklistText` reads it back as the same file, with no problems. */
-export function formatChecklistText(file: ChecklistFile): string {
+/** Checklist text as written, and each memory item written as any other challenge because the memory marker is empty. */
+export interface FormattedChecklistText {
+  text: string;
+  losses: MemoryLeftOutLoss[];
+}
+
+/** Writes a checklist file as checklist text, with the leaders of each checklist ending in one column. `parseChecklistText` reads it back as the same file, with no problems, given the same options and no losses. */
+export function formatChecklistText(
+  file: ChecklistFile,
+  options: ChecklistTextOptions = {},
+): FormattedChecklistText {
+  const memoryMarker = options.memoryMarker ?? defaultMemoryMarker;
+  const losses: MemoryLeftOutLoss[] = [];
   const lines: string[] = [];
   for (const [label, field] of metadataLabels) {
     const value = file.metadata[field];
@@ -361,23 +416,38 @@ export function formatChecklistText(file: ChecklistFile): string {
     }
   }
 
-  for (const group of file.groups) {
+  file.groups.forEach((group, groupIndex) => {
     if (lines.length > 0) {
       lines.push('');
     }
     lines.push(`# ${formatGroupTitle(group)}`);
-    group.checklists.forEach((checklist, index) => {
-      if (index > 0) {
+    group.checklists.forEach((checklist, checklistIndex) => {
+      if (checklistIndex > 0) {
         lines.push('');
       }
       lines.push(
         `## ${escapeText(checklist.title)}`,
-        ...formatItems(checklist.items),
+        ...formatItems(checklist.items, memoryMarker),
       );
+      if (memoryMarker === '') {
+        checklist.items.forEach((item, itemIndex) => {
+          if (item.type === 'challenge' && item.memory) {
+            losses.push({
+              code: 'memoryLeftOut',
+              groupIndex,
+              checklistIndex,
+              itemIndex,
+            });
+          }
+        });
+      }
     });
-  }
+  });
 
-  return lines.length === 0 ? '' : `${lines.join('\n')}\n`;
+  return {
+    text: lines.length === 0 ? '' : `${lines.join('\n')}\n`,
+    losses,
+  };
 }
 
 function formatGroupTitle({ title, category }: ChecklistGroup): string {
@@ -391,7 +461,10 @@ function formatGroupTitle({ title, category }: ChecklistGroup): string {
     : `${written} {${category}}`;
 }
 
-function formatItems(items: readonly ChecklistItem[]): string[] {
+function formatItems(
+  items: readonly ChecklistItem[],
+  memoryMarker: string,
+): string[] {
   const leaderColumn = Math.max(
     0,
     ...items
@@ -399,7 +472,7 @@ function formatItems(items: readonly ChecklistItem[]): string[] {
         item.type === 'challenge' &&
         item.response !== undefined &&
         item.centered === undefined
-          ? [formatItemStart(item).length]
+          ? [formatItemStart(item, memoryMarker).length]
           : [],
       )
       .filter((length) => length <= LEADER_COLUMN_LIMIT),
@@ -409,7 +482,7 @@ function formatItems(items: readonly ChecklistItem[]): string[] {
     if (item.type === 'blank') {
       return index > 0 && index < items.length - 1 ? '' : '---';
     }
-    const start = formatItemStart(item);
+    const start = formatItemStart(item, memoryMarker);
     if (item.type !== 'challenge' || item.response === undefined) {
       return item.centered ? `-> ${start} <-` : start;
     }
@@ -428,11 +501,15 @@ function formatItems(items: readonly ChecklistItem[]): string[] {
 /** An item's line up to its leader: its indent, its marker and its text or challenge. */
 function formatItemStart(
   item: Exclude<ChecklistItem, { type: 'blank' }>,
+  memoryMarker: string,
 ): string {
   const indent = '  '.repeat(item.indent ?? 0);
   switch (item.type) {
-    case 'challenge':
-      return `${indent}${escapeChallenge(item.challenge)}`;
+    case 'challenge': {
+      const marker =
+        item.memory && memoryMarker !== '' ? `${memoryMarker} ` : '';
+      return `${indent}${marker}${escapeChallenge(item.challenge, memoryMarker)}`;
+    }
     case 'title':
       return `${indent}### ${escapeText(item.text)}`;
     case 'text':
@@ -449,12 +526,13 @@ function escapeText(text: string): string {
 }
 
 /** Escapes what would make a challenge read as something else: a leader inside it, and a marker at its start. */
-function escapeChallenge(challenge: string): string {
+function escapeChallenge(challenge: string, memoryMarker: string): string {
   const escaped = escapeText(challenge).replace(
     /(\s)(\.{2,})(?=\s|$)/gu,
     '$1\\$2',
   );
-  return /^(?:#|>|->|-{3,}$|(?:note|caution|warning)\s*:)/iu.test(escaped)
+  return /^(?:#|>|->|-{3,}$|(?:note|caution|warning)\s*:)/iu.test(escaped) ||
+    findAfterMarker(escaped, memoryMarker) !== undefined
     ? `\\${escaped}`
     : escaped;
 }

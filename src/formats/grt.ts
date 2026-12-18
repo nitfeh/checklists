@@ -29,6 +29,7 @@ export const grtFormat: ChecklistFormat = {
   itemTypes: ['challenge'],
   carriesIndent: false,
   carriesCentering: false,
+  carriesMemory: false,
   widths: [],
   characters: { excluded: '', added: '' },
 };

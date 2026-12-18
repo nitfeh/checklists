@@ -13,11 +13,12 @@ const layout = {
 const textItem = <Type extends string>(type: Type) =>
   z.strictObject({ type: z.literal(type), text: lineSchema, ...layout });
 
-/** An item to check, with the condition it should be in. */
+/** An item to check, with the condition it should be in. `memory` marks one done from memory before the checklist is read. */
 export const challengeItemSchema = z.strictObject({
   type: z.literal('challenge'),
   challenge: lineSchema,
   response: lineSchema.optional(),
+  memory: z.literal(true).optional(),
   ...layout,
 });
 export type ChallengeItem = z.infer<typeof challengeItemSchema>;

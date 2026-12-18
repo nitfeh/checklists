@@ -1,0 +1,201 @@
+import type { GuidanceCautionCode } from '@/guidance-cautions.js';
+import type { GuidancePhase } from '@/schemas/guidance-settings.js';
+
+/**
+ * The guidance a check comes from.
+ * - `faa1995`: FAA, Human Performance Considerations in the Use and Design of Aircraft Checklists, January 1995.
+ * - `ac120_71b`: FAA Advisory Circular 120-71B, Standard Operating Procedures and Pilot Monitoring Duties for Flight Deck Crewmembers, 10 January 2017.
+ * - `deganiWiener1990`: Degani and Wiener, Human Factors of Flight-Deck Checklists: The Normal Checklist, NASA CR-177549, May 1990.
+ * - `cap676`: UK CAA CAP 676, Guidance on the Design, Presentation and Use of Emergency and Abnormal Checklists, Issue 3, 30 August 2006.
+ * - `airplaneFlyingHandbook`: FAA Airplane Flying Handbook, FAA-H-8083-3C.
+ * - `cfr91_503`: 14 CFR 91.503.
+ */
+export type GuidanceDocument =
+  | 'faa1995'
+  | 'ac120_71b'
+  | 'deganiWiener1990'
+  | 'cap676'
+  | 'airplaneFlyingHandbook'
+  | 'cfr91_503';
+
+/** Where in a document a check comes from, as the document numbers its chapters, paragraphs and pages. */
+export interface GuidanceCitation {
+  document: GuidanceDocument;
+  chapter?: string;
+  paragraph?: string;
+  page?: string;
+}
+
+/** A setting for `findGuidanceCautions`, with where it comes from. */
+export interface GuidancePreset<Value> {
+  value: Value;
+  sources: readonly GuidanceCitation[];
+}
+
+/** Responses the guidance names as stating no status. */
+export const statuslessResponsePreset: GuidancePreset<string[]> = {
+  value: ['As required', 'Checked', 'Check', 'Set', 'Tested', 'Completed'],
+  sources: [
+    { document: 'faa1995', page: '42–43' },
+    { document: 'ac120_71b', paragraph: '5.4' },
+    { document: 'deganiWiener1990', paragraph: '6.2.3', page: '41' },
+  ],
+};
+
+/** Words that mark a checklist's end. "completed" is ours, for "Checklist completed". */
+export const completionPhrasePreset: GuidancePreset<string[]> = {
+  value: ['complete', 'completed', 'end of drill'],
+  sources: [
+    { document: 'ac120_71b', paragraph: '4.6.5' },
+    { document: 'ac120_71b', paragraph: '5.1.6' },
+    { document: 'cap676', chapter: '7', paragraph: '3.2', page: '7-9' },
+  ],
+};
+
+/** The most memory items each source allows in a checklist. */
+export const memoryItemPresets: Record<
+  'ac120_71b' | 'cap676' | 'cap676MultiCrew',
+  GuidancePreset<number>
+> = {
+  /** "less than three items". */
+  ac120_71b: {
+    value: 2,
+    sources: [{ document: 'ac120_71b', paragraph: '4.2.5' }],
+  },
+  /** "preferably fewer than four". */
+  cap676: {
+    value: 3,
+    sources: [
+      { document: 'cap676', chapter: '7', paragraph: '2.6', page: '7-7' },
+    ],
+  },
+  /** "certainly no more than six for multi-crew operations". */
+  cap676MultiCrew: {
+    value: 6,
+    sources: [
+      { document: 'cap676', chapter: '7', paragraph: '2.6', page: '7-7' },
+    ],
+  },
+};
+
+const beforeEngineStartTitles = [
+  'before engine start',
+  'before starting engine',
+  'before start',
+];
+const shutdownTitles = ['shutdown', 'securing', 'stopping engine'];
+
+/** The phases each source lists a checklist for. The ids follow the source's words; the titles that match them are ours. */
+export const phasePresets: Record<
+  'airplaneFlyingHandbook' | 'cfr91_503',
+  GuidancePreset<GuidancePhase[]>
+> = {
+  /** The phases of flight a checklist covers, from the preflight inspection to engine shutdown and securing. */
+  airplaneFlyingHandbook: {
+    value: [
+      {
+        id: 'preflightInspection',
+        category: 'normal',
+        titles: ['preflight', 'walkaround'],
+      },
+      {
+        id: 'beforeEngineStart',
+        category: 'normal',
+        titles: beforeEngineStartTitles,
+      },
+      {
+        id: 'engineStarting',
+        category: 'normal',
+        titles: ['engine start', 'starting engine', 'start engine'],
+      },
+      {
+        id: 'beforeTaxiing',
+        category: 'normal',
+        titles: ['before taxi', 'taxi'],
+      },
+      {
+        id: 'beforeTakeoff',
+        category: 'normal',
+        titles: ['before takeoff', 'run up'],
+      },
+      {
+        id: 'afterTakeoff',
+        category: 'normal',
+        titles: ['after takeoff', 'climb'],
+      },
+      { id: 'cruise', category: 'normal', titles: ['cruise'] },
+      { id: 'descent', category: 'normal', titles: ['descent'] },
+      {
+        id: 'beforeLanding',
+        category: 'normal',
+        titles: ['before landing', 'landing'],
+      },
+      { id: 'afterLanding', category: 'normal', titles: ['after landing'] },
+      {
+        id: 'engineShutdownAndSecuring',
+        category: 'normal',
+        titles: shutdownTitles,
+      },
+    ],
+    sources: [{ document: 'airplaneFlyingHandbook', page: '1-15' }],
+  },
+  /** The procedures a cockpit checklist must contain under 14 CFR 91.503(b). */
+  cfr91_503: {
+    value: [
+      {
+        id: 'beforeStartingEngines',
+        category: 'normal',
+        titles: beforeEngineStartTitles,
+      },
+      {
+        id: 'beforeTakeoff',
+        category: 'normal',
+        titles: ['before takeoff', 'run up'],
+      },
+      { id: 'cruise', category: 'normal', titles: ['cruise'] },
+      {
+        id: 'beforeLanding',
+        category: 'normal',
+        titles: ['before landing', 'landing'],
+      },
+      { id: 'afterLanding', category: 'normal', titles: ['after landing'] },
+      { id: 'stoppingEngines', category: 'normal', titles: shutdownTitles },
+      { id: 'emergencies', category: 'emergency', titles: [] },
+    ],
+    sources: [{ document: 'cfr91_503', paragraph: '(b)' }],
+  },
+};
+
+/** The guidance behind each caution `findGuidanceCautions` returns. */
+export const guidanceCautionSources: Record<
+  GuidanceCautionCode,
+  readonly GuidanceCitation[]
+> = {
+  missingPhase: [
+    { document: 'airplaneFlyingHandbook', page: '1-15' },
+    { document: 'cfr91_503', paragraph: '(b)' },
+  ],
+  challengeSpelledDifferently: [{ document: 'ac120_71b', paragraph: '4.3.1' }],
+  responseSpelledDifferently: [{ document: 'ac120_71b', paragraph: '4.3.1' }],
+  longChecklist: [
+    { document: 'faa1995', page: '41' },
+    { document: 'deganiWiener1990', paragraph: '7.1.1', page: '48' },
+  ],
+  tooManyMemoryItems: [
+    { document: 'ac120_71b', paragraph: '4.2.5' },
+    { document: 'cap676', chapter: '7', paragraph: '2.6', page: '7-7' },
+  ],
+  memoryItemsNotFirst: [
+    { document: 'faa1995', page: '42' },
+    { document: 'cap676', chapter: '7', paragraph: '2.6', page: '7-7' },
+  ],
+  statuslessResponse: statuslessResponsePreset.sources,
+  cautionAfterAction: [
+    { document: 'cap676', chapter: '7', paragraph: '2.7', page: '7-7' },
+    { document: 'ac120_71b', paragraph: '4.7' },
+  ],
+  noCompletionLine: [
+    ...completionPhrasePreset.sources,
+    { document: 'deganiWiener1990', paragraph: '5.3', page: '31' },
+  ],
+};

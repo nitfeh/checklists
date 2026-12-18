@@ -107,6 +107,11 @@ export interface ItemTypeLeftOutLoss extends ItemLocation {
   type: ChecklistItemType;
 }
 
+/** A memory item is written as any other challenge. */
+export interface MemoryLeftOutLoss extends ItemLocation {
+  code: 'memoryLeftOut';
+}
+
 /** An item's indent is written as spaces, which the display may not show. */
 export interface IndentSpelledOutLoss extends ItemLocation {
   code: 'indentSpelledOut';
@@ -185,6 +190,7 @@ export type ExportLoss =
   | BlankLeftOutLoss
   | ItemTypeSpelledOutLoss
   | ItemTypeLeftOutLoss
+  | MemoryLeftOutLoss
   | IndentSpelledOutLoss
   | IndentLeftOutLoss
   | CenteringLeftOutLoss

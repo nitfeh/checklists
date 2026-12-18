@@ -53,6 +53,7 @@ export const foreflightFormat: ChecklistFormat = {
   itemTypes: ['challenge', 'title', 'note'],
   carriesIndent: false,
   carriesCentering: false,
+  carriesMemory: false,
   widths: [],
   characters: undefined,
 };
@@ -159,6 +160,9 @@ function formatItems(
       losses.push({ code: 'blankLeftOut', ...location });
       lastCheck = undefined;
       return;
+    }
+    if (item.type === 'challenge' && item.memory) {
+      losses.push({ code: 'memoryLeftOut', ...location });
     }
     if (item.centered) {
       losses.push({ code: 'centeringLeftOut', ...location });

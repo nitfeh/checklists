@@ -35,6 +35,8 @@ export interface ChecklistFormat {
   itemTypes: readonly ChecklistItemType[];
   carriesIndent: boolean;
   carriesCentering: boolean;
+  /** Whether it marks memory items. */
+  carriesMemory: boolean;
   /** The longest lines it shows, in characters, the one used by default first. Empty when no limit is documented. */
   widths: readonly number[];
   /** Undefined when it shows any. */

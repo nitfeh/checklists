@@ -47,6 +47,18 @@ describe('checklistItemSchema', () => {
     }
   });
 
+  it('accepts a memory challenge, and memory on no other type', () => {
+    const memory = { type: 'challenge', challenge: 'Mixture', memory: true };
+    expect(checklistItemSchema.parse(memory)).toEqual(memory);
+    expect(
+      checklistItemSchema.safeParse({ ...memory, memory: false }).success,
+    ).toBe(false);
+    expect(
+      checklistItemSchema.safeParse({ type: 'note', text: 'A', memory: true })
+        .success,
+    ).toBe(false);
+  });
+
   it('accepts an indent from 1 to the deepest', () => {
     expect(maxIndent).toBe(4);
     for (const indent of [1, 2, 3, 4]) {

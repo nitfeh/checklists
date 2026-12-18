@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { memoryMarkerSchema } from '@/schemas/checklist-text-options.js';
 import { lineSchema } from '@/schemas/line.js';
 
 /** How a checklist file is written. */
@@ -30,5 +31,7 @@ export const readOptionsSchema = z.strictObject({
     landing: lineSchema,
     other: lineSchema,
   }),
+  /** What starts a memory item in our own checklist text. `defaultMemoryMarker` when not given. */
+  memoryMarker: memoryMarkerSchema.optional(),
 });
 export type ReadOptions = z.infer<typeof readOptionsSchema>;

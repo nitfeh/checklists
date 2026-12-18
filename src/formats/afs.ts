@@ -20,6 +20,7 @@ export const afsFormat: ChecklistFormat = {
   itemTypes: ['challenge', 'blank'],
   carriesIndent: false,
   carriesCentering: false,
+  carriesMemory: false,
   widths: [96],
   characters: { excluded: ',', added: '' },
 };

@@ -56,6 +56,7 @@ export const garminPilotFormat: ChecklistFormat = {
   itemTypes: ['challenge', 'title', 'note'],
   carriesIndent: false,
   carriesCentering: false,
+  carriesMemory: false,
   widths: [],
   characters: undefined,
 };
@@ -264,6 +265,9 @@ function formatItem(
   };
 
   const written = formatText();
+  if (item.type === 'challenge' && item.memory) {
+    losses.push({ code: 'memoryLeftOut', ...location });
+  }
   if (item.centered) {
     losses.push({ code: 'centeringLeftOut', ...location });
   }

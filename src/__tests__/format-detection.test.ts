@@ -107,7 +107,7 @@ describe('detectFormat', () => {
 
   it('finds checklist text by a group or a metadata line', async () => {
     expect(await detectFormat(encode(sampleText))).toBe('checklistText');
-    expect(await detectFormat(encode(formatChecklistText(sample)))).toBe(
+    expect(await detectFormat(encode(formatChecklistText(sample).text))).toBe(
       'checklistText',
     );
     expect(await detectFormat(encode('Aircraft: Trainer\n'))).toBe(
