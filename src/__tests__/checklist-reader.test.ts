@@ -215,6 +215,26 @@ describe('items', () => {
       'Climb 60 - 65 - SET',
       { type: ItemType.Challenge, challenge: 'Climb 60 - 65', response: 'SET' },
     ],
+    [
+      'السرعة ٦٠ - ٦٥',
+      { type: ItemType.Challenge, challenge: 'السرعة ٦٠ - ٦٥' },
+    ],
+    [
+      'السرعة ۶۰ – 65',
+      { type: ItemType.Challenge, challenge: 'السرعة ۶۰ – 65' },
+    ],
+    [
+      'الصعود ٦٠ - ٦٥ - مضبوط',
+      {
+        type: ItemType.Challenge,
+        challenge: 'الصعود ٦٠ - ٦٥',
+        response: 'مضبوط',
+      },
+    ],
+    [
+      'الخانق - ١٨٠٠',
+      { type: ItemType.Challenge, challenge: 'الخانق', response: '١٨٠٠' },
+    ],
     ['Vx -', { type: ItemType.Challenge, challenge: 'Vx -' }],
     [
       'STARTOVER ----',
@@ -383,6 +403,8 @@ describe('seeded files', () => {
     'L|R',
     '1½',
     '10°',
+    '٣٬٠٠٠',
+    '٢٫٥',
     'PRE-TAXI',
     '%25%',
     '..',

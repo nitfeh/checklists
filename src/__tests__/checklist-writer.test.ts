@@ -552,6 +552,23 @@ describe('writeChecklistFile', () => {
       });
     });
 
+    it.each([
+      [Format.DynonSkyview, '3,000 - 2.5'],
+      [Format.Afs, '3 000 - 2.5'],
+      [Format.Grt, '3,000 - 2.5'],
+    ])('writes Arabic numbers in ASCII for %s', async (formatId, line) => {
+      const items: ChecklistItem[] = [
+        { type: ItemType.Challenge, challenge: '٣٬٠٠٠', response: '٢٫٥' },
+      ];
+      expect(await writeItems(items, formatId)).toEqual([line]);
+      expect(findCodes(buildList(items), formatId)).toContain(
+        LossCode.CharacterReplaced,
+      );
+      expect(findCodes(buildList(items), formatId)).not.toContain(
+        LossCode.CharacterLost,
+      );
+    });
+
     it('reports a character with no equivalent', async () => {
       const file = buildList([{ type: ItemType.Challenge, challenge: 'خ' }]);
       const { losses } = await write(file, Format.Grt);

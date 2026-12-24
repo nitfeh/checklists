@@ -12,9 +12,9 @@ import type { Checklist } from '@/schemas/checklist.js';
 import type { ReadOptions } from '@/schemas/format-options.js';
 
 const TITLE = /^\* (\S(?:.*\S)?) \*$/u;
-/** The first dash with a space after it, and with or without one before. A dash between two numbers is a range, and parts nothing. */
+/** The first dash with a space after it, and with or without one before. A dash between two numbers, in the digits of any script, is a range, and parts nothing. */
 const RESPONSE =
-  /^(\S(?:.*?\S)??)(?<![-\u2013\u2014])(?!(?<=\d)\s*[-\u2013\u2014]+\s+\d)\s*[-\u2013\u2014]+\s+(\S.*)$/u;
+  /^(\S(?:.*?\S)??)(?<![-\u2013\u2014])(?!(?<=\p{Nd})\s*[-\u2013\u2014]+\s+\p{Nd})\s*[-\u2013\u2014]+\s+(\S.*)$/u;
 
 /** What parts two lines of text. */
 export const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/u;

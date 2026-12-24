@@ -1,3 +1,5 @@
+import { convertToAsciiDigit, isDigit } from '@/decimal-digits.js';
+
 /** A character and what is written for it. */
 export interface CharacterReplacement {
   from: string;
@@ -11,6 +13,9 @@ export interface FittedText {
   /** The characters with no equivalent, written as `?`. */
   lost: string[];
 }
+
+/** What parts thousands in Arabic. */
+const THOUSANDS_SEPARATOR = '\u066C';
 
 /** The nearest equivalents that Unicode's compatibility decomposition does not give. */
 const nearest = new Map<string, string>([
@@ -51,13 +56,15 @@ const nearest = new Map<string, string>([
   ['\u0153', 'oe'], // œ
   ['\u00D8', 'O'], // Ø
   ['\u00F8', 'o'], // ø
+  ['\u066B', '.'], // Arabic decimal separator
+  [THOUSANDS_SEPARATOR, ','],
   ['|', '/'],
   [',', ';'],
 ]);
 
 /**
  * Replaces each character `isAllowed` rejects with its nearest equivalent: a letter without its accent, a digit of another script, a dash, quote or sign spelled in ASCII. One with no equivalent becomes `?`.
- * A replacement never joins two numbers: "1½" becomes "1 1/2", and a comma between digits becomes a space.
+ * A replacement never joins two numbers: "1½" becomes "1 1/2", and a comma between digits becomes a space where the set has none.
  */
 export function replaceCharacters(
   text: string,
@@ -73,10 +80,13 @@ export function replaceCharacters(
       fitted += character;
       return;
     }
-    const followsDigit = /\d$/.test(fitted);
-    const precedesDigit = /^\p{Nd}/u.test(characters[index + 1] ?? '');
+    const followsDigit = /\p{Nd}$/u.test(fitted);
+    const precedesDigit = isDigit(characters[index + 1] ?? '');
     let to =
-      character === ',' && followsDigit && precedesDigit
+      (character === ',' || character === THOUSANDS_SEPARATOR) &&
+      !isAllowed(',') &&
+      followsDigit &&
+      precedesDigit
         ? ' '
         : findNearest(character, isAllowed);
     if (to === undefined || (to === '' && fitted === '')) {
@@ -84,7 +94,7 @@ export function replaceCharacters(
       fitted += '?';
       return;
     }
-    if (!/\p{Nd}/u.test(character)) {
+    if (!isDigit(character)) {
       if (followsDigit && /^\d/.test(to)) {
         to = ` ${to}`;
       }
@@ -109,8 +119,9 @@ function findNearest(
 ): string | undefined {
   const spelled =
     nearest.get(character) ??
-    findAsciiDigit(character) ??
-    character.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu, '');
+    (isDigit(character)
+      ? convertToAsciiDigit(character)
+      : character.normalize('NFKD').replace(/[\p{M}\p{Cf}]/gu, ''));
   let result = '';
   for (const part of spelled) {
     if (isAllowed(part)) {
@@ -128,15 +139,6 @@ function findNearest(
     result += next;
   }
   return result;
-}
-
-/** The ASCII digit for an Arabic-Indic or extended Arabic-Indic one. */
-function findAsciiDigit(character: string): string | undefined {
-  const code = character.codePointAt(0) ?? 0;
-  return (code >= 0x0660 && code <= 0x0669) ||
-    (code >= 0x06f0 && code <= 0x06f9)
-    ? String(code & 0xf)
-    : undefined;
 }
 
 /** Breaks a text at its spaces into lines of at most `width` characters, the first behind `indent` spaces and the others behind `hangingIndent`. A word longer than a line is cut. */

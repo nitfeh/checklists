@@ -21,6 +21,10 @@ describe('replaceCharacters', () => {
     ['Flaps 10°', 'Flaps 10deg'],
     ['Speed ≥ 60', 'Speed >= 60'],
     ['٣٠ ٤', '30 4'],
+    ['۳۰', '30'],
+    ['३०', '30'],
+    ['٢٫٥', '2.5'],
+    ['٣٬٠٠٠', '3,000'],
     ['‏SET‏', '?SET'],
   ])('spells %s as %s', (text, expected) => {
     expect(replaceCharacters(text, isAscii).text).toBe(expected);
@@ -31,8 +35,16 @@ describe('replaceCharacters', () => {
     ['½ full', '1/2 full'],
     ['10² kg', '10^2 kg'],
     ['2½3', '2 1/2 3'],
+    ['٢½٣', '2 1/2 3'],
+    ['٢²', '2^2'],
   ])('joins no numbers in %s', (text, expected) => {
     expect(replaceCharacters(text, isAscii).text).toBe(expected);
+  });
+
+  it('joins no numbers when the set has the digits of another script', () => {
+    const isAllowed = (character: string) =>
+      isAscii(character) || /[٠-٩]/u.test(character);
+    expect(replaceCharacters('٢½ ½٣', isAllowed).text).toBe('٢ 1/2 1/2 ٣');
   });
 
   it('replaces an excluded comma by what it stands between', () => {
@@ -43,6 +55,15 @@ describe('replaceCharacters', () => {
       replacements: [
         { from: ',', to: ' ' },
         { from: ',', to: ';' },
+      ],
+      lost: [],
+    });
+    expect(replaceCharacters('٣٬٠٠٠', isAllowed)).toEqual({
+      text: '3 000',
+      replacements: [
+        { from: '٣', to: '3' },
+        { from: '٬', to: ' ' },
+        { from: '٠', to: '0' },
       ],
       lost: [],
     });
