@@ -89,6 +89,76 @@ const sampleFile: ChecklistFile = {
   ],
 };
 
+// The same sample in Arabic, with no Latin letter in it. The words are ours.
+const arabicSample = `الطائرة: طائرة تدريب
+التسجيل: ن-١٢٣٤٥
+
+# الحالات الطبيعية
+## قبل الإقلاع
+الخليط ........... غني
+تسخين المكربن .... بارد
+  ملاحظة: راجع اللوحة.
+إيجاز الإقلاع
+
+# الطوارئ
+## حريق كهربائي
+تحذير: اهبط في أقرب وقت ممكن.
+مفتاح البطارية .... مغلق
+المولد ............ مغلق
+`;
+
+const arabicSampleFile: ChecklistFile = {
+  formatVersion: 1,
+  metadata: { makeAndModel: 'طائرة تدريب', registration: 'ن-١٢٣٤٥' },
+  groups: [
+    {
+      title: 'الحالات الطبيعية',
+      category: Category.Normal,
+      checklists: [
+        {
+          title: 'قبل الإقلاع',
+          items: [
+            {
+              type: ItemType.Challenge,
+              challenge: 'الخليط',
+              response: 'غني',
+            },
+            {
+              type: ItemType.Challenge,
+              challenge: 'تسخين المكربن',
+              response: 'بارد',
+            },
+            { type: ItemType.Note, text: 'راجع اللوحة.', indent: 1 },
+            { type: ItemType.Challenge, challenge: 'إيجاز الإقلاع' },
+          ],
+        },
+      ],
+    },
+    {
+      title: 'الطوارئ',
+      category: Category.Emergency,
+      checklists: [
+        {
+          title: 'حريق كهربائي',
+          items: [
+            { type: ItemType.Warning, text: 'اهبط في أقرب وقت ممكن.' },
+            {
+              type: ItemType.Challenge,
+              challenge: 'مفتاح البطارية',
+              response: 'مغلق',
+            },
+            {
+              type: ItemType.Challenge,
+              challenge: 'المولد',
+              response: 'مغلق',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
 /** The text `formatChecklistText` writes. */
 function formatText(file: ChecklistFile, options?: ChecklistTextOptions) {
   return formatChecklistText(file, options).text;
@@ -119,6 +189,14 @@ describe('parseChecklistText', () => {
   it('reads the sample', () => {
     expect(parseChecklistText(sample)).toEqual({
       file: sampleFile,
+      problems: [],
+      hasErrors: false,
+    });
+  });
+
+  it('reads the sample in Arabic', () => {
+    expect(parseChecklistText(arabicSample)).toEqual({
+      file: arabicSampleFile,
       problems: [],
       hasErrors: false,
     });
@@ -1521,6 +1599,13 @@ describe('formatChecklistText, then parseChecklistText', () => {
     });
   });
 
+  it('writes the sample in Arabic as it was', () => {
+    expect(formatChecklistText(arabicSampleFile)).toEqual({
+      text: arabicSample,
+      losses: [],
+    });
+  });
+
   // Mulberry32: the same files on every run.
   function buildRandom(seed: number) {
     let state = seed;
@@ -1574,6 +1659,23 @@ describe('formatChecklistText, then parseChecklistText', () => {
     'غير ',
     'اعتيادية',
     'الاسم: ',
+    'الشركة المصنعة: ',
+    'للطوارئ',
+    'غير الطبيعية',
+    ' {غير اعتيادية}',
+    'تحـذير:',
+    '\u200Fتنبيه: ',
+    'المُكَرْبِن',
+    '\u064E',
+    'ـ',
+    'ﻣﻐﻠﻖ',
+    '٦٠ - ٦٥',
+    '٣٫٥',
+    '٪',
+    '، ',
+    '؛',
+    '؟',
+    ' و',
     'é',
     'ع',
     '!',

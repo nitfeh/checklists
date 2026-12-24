@@ -134,6 +134,8 @@ describe('compareItems', () => {
       { ...mixture, response: 'LEAN' },
       { type: ItemType.Blank },
       { type: ItemType.Caution, text: 'Check the placard.' },
+      { type: ItemType.Challenge, challenge: 'المولد', response: 'مغلق' },
+      { type: ItemType.Challenge, challenge: 'المولد', response: 'مُغلق' },
     ];
     const buildList = () =>
       Array.from(
