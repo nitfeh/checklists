@@ -14,8 +14,24 @@ export interface FittedText {
   lost: string[];
 }
 
+const ARABIC_COMMA = '\u060C';
 /** What parts thousands in Arabic. */
 const THOUSANDS_SEPARATOR = '\u066C';
+/** Widens the join between two Arabic letters. */
+const TATWEEL = '\u0640';
+
+const commas: ReadonlySet<string> = new Set([
+  ',',
+  ARABIC_COMMA,
+  THOUSANDS_SEPARATOR,
+]);
+
+/** The left-to-right, right-to-left and Arabic letter marks, which show nothing. */
+const directionMarks: ReadonlySet<string> = new Set([
+  '\u200E',
+  '\u200F',
+  '\u061C',
+]);
 
 /** The nearest equivalents that Unicode's compatibility decomposition does not give. */
 const nearest = new Map<string, string>([
@@ -56,15 +72,33 @@ const nearest = new Map<string, string>([
   ['\u0153', 'oe'], // œ
   ['\u00D8', 'O'], // Ø
   ['\u00F8', 'o'], // ø
+  ['\u1E9E', 'SS'], // ẞ
+  ['\u0141', 'L'], // Ł
+  ['\u0142', 'l'], // ł
+  ['\u0110', 'D'], // Đ
+  ['\u0111', 'd'], // đ
+  ['\u00D0', 'D'], // Ð
+  ['\u00F0', 'd'], // ð
+  ['\u00DE', 'TH'], // Þ
+  ['\u00FE', 'th'], // þ
+  ['\u0126', 'H'], // Ħ
+  ['\u0127', 'h'], // ħ
+  ['\u0131', 'i'], // ı
   ['\u066B', '.'], // Arabic decimal separator
   [THOUSANDS_SEPARATOR, ','],
+  [ARABIC_COMMA, ','],
+  ['\u061B', ';'], // Arabic semicolon
+  ['\u061F', '?'], // Arabic question mark
+  ['\u066A', '%'], // Arabic percent sign
+  ['\u06D4', '.'], // Arabic full stop
+  [TATWEEL, ''],
   ['|', '/'],
   [',', ';'],
 ]);
 
 /**
- * Replaces each character `isAllowed` rejects with its nearest equivalent: a letter without its accent, a digit of another script, a dash, quote or sign spelled in ASCII. One with no equivalent becomes `?`.
- * A replacement never joins two numbers: "1½" becomes "1 1/2", and a comma between digits becomes a space where the set has none.
+ * Replaces each character `isAllowed` rejects with its nearest equivalent: a letter without its accent, a digit of another script, a dash, quote or sign spelled in ASCII. One with no equivalent becomes `?`, and so does a text with nothing else left. A direction mark is dropped and not reported.
+ * A replacement never joins two numbers: "1½" becomes "1 1/2", and between digits a tatweel, or a comma where the set has none, becomes a space.
  */
 export function replaceCharacters(
   text: string,
@@ -72,7 +106,10 @@ export function replaceCharacters(
 ): FittedText {
   const replacements = new Map<string, CharacterReplacement>();
   const lost = new Set<string>();
-  const characters = Array.from(text.normalize('NFC'));
+  const composed = Array.from(text.normalize('NFC'));
+  const characters = composed.filter(
+    (character) => isAllowed(character) || !directionMarks.has(character),
+  );
   let fitted = '';
 
   characters.forEach((character, index) => {
@@ -82,14 +119,13 @@ export function replaceCharacters(
     }
     const followsDigit = /\p{Nd}$/u.test(fitted);
     const precedesDigit = isDigit(characters[index + 1] ?? '');
+    const partsNumbers =
+      character === TATWEEL || (commas.has(character) && !isAllowed(','));
     let to =
-      (character === ',' || character === THOUSANDS_SEPARATOR) &&
-      !isAllowed(',') &&
-      followsDigit &&
-      precedesDigit
+      partsNumbers && followsDigit && precedesDigit
         ? ' '
         : findNearest(character, isAllowed);
-    if (to === undefined || (to === '' && fitted === '')) {
+    if (to === undefined) {
       lost.add(character);
       fitted += '?';
       return;
@@ -106,6 +142,9 @@ export function replaceCharacters(
     fitted += to;
   });
 
+  if (fitted.trim() === '' && text.trim() !== '') {
+    return { text: '?', replacements: [], lost: [...new Set(composed)] };
+  }
   return {
     text: fitted.trim(),
     replacements: [...replacements.values()],

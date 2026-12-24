@@ -25,7 +25,18 @@ describe('replaceCharacters', () => {
     ['३०', '30'],
     ['٢٫٥', '2.5'],
     ['٣٬٠٠٠', '3,000'],
-    ['‏SET‏', '?SET'],
+    ['ON، OFF', 'ON, OFF'],
+    ['A؛ B', 'A; B'],
+    ['SET؟', 'SET?'],
+    ['50٪', '50%'],
+    ['SET۔', 'SET.'],
+    ['Oـــn', 'On'],
+    ['Wyłącz ŁĄCZ', 'Wylacz LACZ'],
+    ['đ Đ ð Ð', 'd D d D'],
+    ['þ Þ', 'th TH'],
+    ['kapı', 'kapi'],
+    ['ħ Ħ', 'h H'],
+    ['ẞ', 'SS'],
   ])('spells %s as %s', (text, expected) => {
     expect(replaceCharacters(text, isAscii).text).toBe(expected);
   });
@@ -39,6 +50,37 @@ describe('replaceCharacters', () => {
     ['٢²', '2^2'],
   ])('joins no numbers in %s', (text, expected) => {
     expect(replaceCharacters(text, isAscii).text).toBe(expected);
+  });
+
+  it.each([
+    ['10ـ20', '10 20'],
+    ['١٠ـــ٢٠', '10 20'],
+    ['3،000', '3,000'],
+  ])('keeps the numbers apart in %s', (text, expected) => {
+    expect(replaceCharacters(text, isAscii).text).toBe(expected);
+  });
+
+  it.each(['\u200E', '\u200F', '\u061C'])(
+    'drops the direction mark %j and reports nothing',
+    (mark) => {
+      expect(
+        replaceCharacters(`${mark}SET ${mark}3${mark}0${mark}`, isAscii),
+      ).toEqual({ text: 'SET 30', replacements: [], lost: [] });
+    },
+  );
+
+  it('keeps a direction mark the set has', () => {
+    const isAllowed = (character: string) =>
+      isAscii(character) || character === '\u200F';
+    expect(replaceCharacters('\u200FSET', isAllowed).text).toBe('\u200FSET');
+  });
+
+  it('reports a direction override it drops, even at the start', () => {
+    expect(replaceCharacters('\u202EON', isAscii)).toEqual({
+      text: 'ON',
+      replacements: [{ from: '\u202E', to: '' }],
+      lost: [],
+    });
   });
 
   it('joins no numbers when the set has the digits of another script', () => {
@@ -67,6 +109,9 @@ describe('replaceCharacters', () => {
       ],
       lost: [],
     });
+    expect(replaceCharacters('Below 3،000، lights', isAllowed).text).toBe(
+      'Below 3 000; lights',
+    );
     expect(replaceCharacters('Belts， lights', isAllowed).text).toBe(
       'Belts; lights',
     );
@@ -83,6 +128,13 @@ describe('replaceCharacters', () => {
 
   it('never returns an empty text', () => {
     expect(replaceCharacters('́', isAscii).text).toBe('?');
+    expect(replaceCharacters('\u200F\u202E', isAscii)).toEqual({
+      text: '?',
+      replacements: [],
+      lost: ['\u200F', '\u202E'],
+    });
+    expect(replaceCharacters('ــــ', isAscii).text).toBe('?');
+    expect(replaceCharacters('', isAscii).text).toBe('');
   });
 });
 

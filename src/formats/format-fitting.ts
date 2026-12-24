@@ -28,7 +28,10 @@ export function findMetadataLosses(
     .map((field) => ({ code: LossCode.MetadataLeftOut, field }));
 }
 
-/** Replaces the characters that a format does not show in the parts of one text, and reports them together. */
+/** A tatweel counts as a letter in Unicode, but it says nothing. */
+const LETTER_OR_DIGIT = /(?!\u0640)[\p{L}\p{N}]/u;
+
+/** Replaces the characters that a format does not show in the parts of one text, and reports them together. When a letter or a digit has no equivalent, every part comes back empty. */
 export function fitCharacters(
   parts: readonly string[],
   characters: ChecklistCharacterSet | undefined,
@@ -49,6 +52,10 @@ export function fitCharacters(
   );
   const replacements = fitted.flatMap((part) => part.replacements);
   const lost = fitted.flatMap((part) => part.lost);
+  if (lost.some((character) => LETTER_OR_DIGIT.test(character))) {
+    losses.push({ code: LossCode.LettersNotShown, ...location });
+    return parts.map(() => '');
+  }
   if (replacements.length > 0) {
     losses.push({
       code: LossCode.CharacterReplaced,

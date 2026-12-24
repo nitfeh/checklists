@@ -1,4 +1,4 @@
-import type { ExportLoss } from '@/export-losses.js';
+import { type ExportLoss, LossCode } from '@/export-losses.js';
 import { afsFormat, renderAfsFile } from '@/formats/afs.js';
 import {
   dynonSkyviewFormat,
@@ -29,6 +29,7 @@ import type { WriteOptions } from '@/schemas/format-options.js';
 export enum WriteStatus {
   Written = 'written',
   NothingToWrite = 'nothingToWrite',
+  NotShown = 'notShown',
 }
 
 /** A checklist file written for another tool. */
@@ -45,8 +46,15 @@ export interface NothingToWrite {
   losses: ExportLoss[];
 }
 
+/** A checklist file with a title or an item the format can't show the letters of. No file is made: the display would show a step no one can read. */
+export interface NotShown {
+  status: WriteStatus.NotShown;
+  losses: ExportLoss[];
+}
+
 /** The outcome of writing a checklist file. */
-export type WriteChecklistResult = WrittenChecklistFile | NothingToWrite;
+export type WriteChecklistResult =
+  WrittenChecklistFile | NothingToWrite | NotShown;
 
 interface FormatWriter {
   format: ChecklistFormat;
@@ -110,12 +118,21 @@ export async function writeChecklistFile(
 ): Promise<WriteChecklistResult> {
   const { format, render, encode } = writers[formatId];
   const { contents, losses } = render(file, options);
-  return contents === ''
-    ? { status: WriteStatus.NothingToWrite, losses }
-    : {
-        status: WriteStatus.Written,
-        bytes: await encode(contents, options),
-        fileName: format.fileName,
-        losses,
-      };
+  if (contents === '') {
+    return { status: WriteStatus.NothingToWrite, losses };
+  }
+  if (losses.some(isUnreadableLine)) {
+    return { status: WriteStatus.NotShown, losses };
+  }
+  return {
+    status: WriteStatus.Written,
+    bytes: await encode(contents, options),
+    fileName: format.fileName,
+    losses,
+  };
+}
+
+/** Whether a loss is a title or an item that can't be read, and not a metadata field. */
+function isUnreadableLine(loss: ExportLoss): boolean {
+  return loss.code === LossCode.LettersNotShown && !('field' in loss);
 }

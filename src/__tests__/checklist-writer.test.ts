@@ -375,24 +375,25 @@ describe('writeChecklistFile', () => {
         expect(await writeItems([warning], formatId)).toEqual([
           'WARNING: Prop wash.',
         ]);
-        expect(
-          await writeItems([warning], formatId, { language: Language.Arabic }),
-        ).toEqual(['?????: Prop wash.']);
+        await expect(
+          writeChecklistFile(buildList([warning]), formatId, {
+            language: Language.Arabic,
+          }),
+        ).resolves.toMatchObject({ status: WriteStatus.NotShown });
 
         const file: ChecklistFile = {
           ...buildList([warning]),
           metadata: { description: 'قوائم النادي للتدريب على الطيران' },
         };
         expect(findExportLosses(file, formatId)).toContainEqual({
-          code: LossCode.CharacterLost,
+          code: LossCode.LettersNotShown,
           groupIndex: 0,
           checklistIndex: 0,
           itemIndex: 0,
-          characters: ['ت', 'ح', 'ذ', 'ي', 'ر'],
         });
         expect(
           findCodes(file, formatId, { language: Language.English }),
-        ).not.toContain(LossCode.CharacterLost);
+        ).not.toContain(LossCode.LettersNotShown);
       },
     );
 
@@ -569,16 +570,136 @@ describe('writeChecklistFile', () => {
       );
     });
 
-    it('reports a character with no equivalent', async () => {
-      const file = buildList([{ type: ItemType.Challenge, challenge: 'خ' }]);
-      const { losses } = await write(file, Format.Grt);
+    it('writes ? for a symbol with no equivalent and reports it', async () => {
+      const file = buildList([{ type: ItemType.Challenge, challenge: 'A ✈' }]);
+      const { text, losses } = await write(file, Format.Grt);
+      expect(text).toBe('LIST List\r\nITEM A ?\r\n');
       expect(losses).toContainEqual({
         code: LossCode.CharacterLost,
         groupIndex: 0,
         checklistIndex: 0,
         itemIndex: 0,
-        characters: ['خ'],
+        characters: ['✈'],
       });
+    });
+
+    it('writes a direction mark as nothing, with no loss', async () => {
+      const buildMarked = (mark: string) =>
+        buildList([
+          {
+            type: ItemType.Challenge,
+            challenge: `${mark}Fuel`,
+            response: 'ON',
+          },
+        ]);
+      const marked = await write(buildMarked('\u200F'), Format.DynonSkyview);
+      const plain = await write(buildMarked(''), Format.DynonSkyview);
+      expect(marked).toEqual(plain);
+    });
+  });
+
+  describe('letters a display does not show', () => {
+    const displays = [Format.DynonSkyview, Format.Afs, Format.Grt] as const;
+    const apps = [Format.GarminPilot, Format.Foreflight] as const;
+    const fuel: ChecklistItem = {
+      type: ItemType.Challenge,
+      challenge: 'Fuel',
+      response: 'ON',
+    };
+    const battery: ChecklistItem = {
+      type: ItemType.Challenge,
+      challenge: 'البطارية، ✈',
+      response: 'مغلق ٣٠',
+    };
+    const findLetterLosses = (file: ChecklistFile, formatId: Format) =>
+      findExportLosses(file, formatId).filter(
+        ({ code }) => code === LossCode.LettersNotShown,
+      );
+
+    it.each(displays)(
+      'makes no %s file for one unreadable line, and reports the line once',
+      async (formatId) => {
+        const file = buildList([fuel, battery]);
+        const result = await writeChecklistFile(file, formatId);
+        const losses = findExportLosses(file, formatId);
+        expect(result).toEqual({ status: WriteStatus.NotShown, losses });
+        expect(
+          losses.filter((loss) => 'itemIndex' in loss && loss.itemIndex === 1),
+        ).toEqual([
+          {
+            code: LossCode.LettersNotShown,
+            groupIndex: 0,
+            checklistIndex: 0,
+            itemIndex: 1,
+          },
+        ]);
+      },
+    );
+
+    it.each(displays)(
+      'makes no %s file for an unreadable title',
+      async (formatId) => {
+        const plain = buildList([fuel], 'قبل الإقلاع');
+        const joined = buildFile({
+          title: 'الطوارئ',
+          category: Category.Emergency,
+          checklists: [{ title: 'Fire', items: [fuel] }],
+        });
+        for (const file of [plain, joined]) {
+          expect((await writeChecklistFile(file, formatId)).status).toBe(
+            WriteStatus.NotShown,
+          );
+          expect(findLetterLosses(file, formatId)).toEqual([
+            {
+              code: LossCode.LettersNotShown,
+              groupIndex: 0,
+              checklistIndex: 0,
+            },
+          ]);
+        }
+      },
+    );
+
+    it.each(['خ', 'Δp', '开', '❶'])(
+      'takes %s for letters or digits of any script',
+      async (challenge) => {
+        const file = buildList([{ type: ItemType.Challenge, challenge }]);
+        expect((await writeChecklistFile(file, Format.Grt)).status).toBe(
+          WriteStatus.NotShown,
+        );
+      },
+    );
+
+    it('writes a file whose unreadable texts are not in it', async () => {
+      const file: ChecklistFile = {
+        ...buildFile({
+          title: 'عادي',
+          category: Category.Normal,
+          checklists: [
+            { title: 'List', items: [fuel] },
+            { title: 'فارغة', items: [] },
+          ],
+        }),
+        metadata: { name: 'النادي' },
+      };
+      const { text } = await write(file, Format.Grt);
+      expect(text).toBe('LIST List\r\nITEM Fuel - ON\r\n');
+      expect(findLetterLosses(file, Format.Grt)).toEqual([]);
+    });
+
+    it('has nothing to write before it has letters not shown', async () => {
+      const file = buildList([], 'فارغة');
+      expect((await writeChecklistFile(file, Format.Grt)).status).toBe(
+        WriteStatus.NothingToWrite,
+      );
+    });
+
+    it.each(apps)('writes %s as it is', async (formatId) => {
+      const file = buildList([battery], 'قبل الإقلاع');
+      const { losses } = await write(file, formatId);
+      expect(losses.map(({ code }) => code)).not.toContain(
+        LossCode.LettersNotShown,
+      );
     });
   });
 

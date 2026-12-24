@@ -201,6 +201,46 @@ describe('writing garminAce', () => {
     ]);
   });
 
+  it('leaves a header line empty when its letters are not shown', async () => {
+    const { lines, losses } = await write(
+      buildFile(sample.groups, {
+        name: 'طائرة النادي',
+        makeAndModel: 'Trainer',
+      }),
+    );
+    expect(lines.slice(0, 5)).toEqual([' ', 'Trainer', ' ', ' ', ' ']);
+    expect(losses).toEqual([{ code: LossCode.LettersNotShown, field: 'name' }]);
+  });
+
+  it('makes no file for a group, a checklist or an item whose letters are not shown', async () => {
+    const arabic: ChecklistItem = {
+      type: ItemType.Challenge,
+      challenge: 'البطارية',
+      response: 'OFF',
+    };
+    const inGroup = buildFile([
+      {
+        title: 'عادي',
+        category: Category.Normal,
+        checklists: [{ title: 'List', items: [check] }],
+      },
+    ]);
+    const cases: [ChecklistFile, object][] = [
+      [inGroup, { groupIndex: 0 }],
+      [buildList([check], 'الإقلاع'), { groupIndex: 0, checklistIndex: 0 }],
+      [
+        buildList([check, arabic]),
+        { groupIndex: 0, checklistIndex: 0, itemIndex: 1 },
+      ],
+    ];
+    for (const [file, location] of cases) {
+      expect(await writeChecklistFile(file, Format.GarminAce)).toEqual({
+        status: WriteStatus.NotShown,
+        losses: [{ code: LossCode.LettersNotShown, ...location }],
+      });
+    }
+  });
+
   it('leaves out and reports what is empty', async () => {
     const file = buildFile([
       { title: 'Ground', category: Category.Normal, checklists: [] },

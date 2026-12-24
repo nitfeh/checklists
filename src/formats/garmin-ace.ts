@@ -126,7 +126,7 @@ export function renderGarminAceFile(file: ChecklistFile): RenderedFile {
   // Garmin's editor calls a file with an empty header line corrupt.
   const header = headerFields.map((field) => {
     const value = file.metadata[field];
-    return value === undefined ? ' ' : fit([value], { field }).join('');
+    return value === undefined ? ' ' : fit([value], { field }).join('') || ' ';
   });
 
   const lines: string[] = [];

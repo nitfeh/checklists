@@ -413,7 +413,10 @@ describe('seeded files', () => {
     'Emergency',
     Category.Abnormal,
     'x'.repeat(45),
-    'خليط',
+    '٥٠٪',
+    '؛',
+    'ł',
+    '\u200FON',
     '✈️',
     'é',
     'A:',
@@ -484,6 +487,7 @@ describe('seeded files', () => {
 
   async function writeText(file: ChecklistFile, formatId: Format) {
     const result = await writeChecklistFile(file, formatId);
+    expect(result.status).not.toBe(WriteStatus.NotShown);
     return result.status === WriteStatus.Written
       ? result.bytes
       : new Uint8Array();
@@ -505,6 +509,29 @@ describe('seeded files', () => {
         ).toBe(new TextDecoder().decode(bytes));
       }
     }
+  });
+
+  it('makes no file exactly when a line has letters the display does not show', async () => {
+    const counts = { [WriteStatus.Written]: 0, [WriteStatus.NotShown]: 0 };
+    for (let run = 0; run < 500; run += 1) {
+      const file = buildSeededFile([...plainWords, 'خليط'], 1);
+      for (const { id: formatId, characters } of listFormats()) {
+        if (!characters) {
+          continue; // It shows any letter.
+        }
+        const { status } = await writeChecklistFile(file, formatId);
+        if (status === WriteStatus.NothingToWrite) {
+          continue;
+        }
+        expect(status === WriteStatus.NotShown).toBe(
+          findExportLosses(file, formatId).some(
+            ({ code }) => code === LossCode.LettersNotShown,
+          ),
+        );
+        counts[status] += 1;
+      }
+    }
+    expect(Math.min(...Object.values(counts))).toBeGreaterThan(100);
   });
 
   it('reads back every item that fits, but for plain text', async () => {

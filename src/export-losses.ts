@@ -51,6 +51,7 @@ export enum LossCode {
   TitleOverWidth = 'titleOverWidth',
   CharacterReplaced = 'characterReplaced',
   CharacterLost = 'characterLost',
+  LettersNotShown = 'lettersNotShown',
   LongRun = 'longRun',
   EmergencyNotOnPage6 = 'emergencyNotOnPage6',
 }
@@ -192,10 +193,15 @@ export type CharacterReplacedLoss = TextLocation & {
   replacements: CharacterReplacement[];
 };
 
-/** Characters the format does not show, with no equivalent, are written as `?`. */
+/** Symbols the format does not show, with no equivalent, are written as `?`. */
 export type CharacterLostLoss = TextLocation & {
   code: LossCode.CharacterLost;
   characters: string[];
+};
+
+/** A text has letters or digits the format does not show, with no equivalent, so it can't be read. A metadata field is left empty; for any other text, no file is made. */
+export type LettersNotShownLoss = TextLocation & {
+  code: LossCode.LettersNotShown;
 };
 
 /** The Garmin displays that can show a blank page for a long run of characters with no space. */
@@ -241,5 +247,6 @@ export type ExportLoss =
   | TitleOverWidthLoss
   | CharacterReplacedLoss
   | CharacterLostLoss
+  | LettersNotShownLoss
   | LongRunLoss
   | EmergencyNotOnPage6Loss;
