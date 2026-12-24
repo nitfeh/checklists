@@ -13,6 +13,7 @@ import {
   checklistFileSchema,
   checklistTextOptionsSchema,
   formatChecklistText,
+  lineSchema,
   memoryMarkerSchema,
   parseChecklistText,
 } from '@/checklists.js';
@@ -819,6 +820,187 @@ describe('parseChecklistText', () => {
     });
   });
 
+  describe('invisible characters', () => {
+    it('reads a line of only direction marks as an empty line', () => {
+      expect(
+        parseItems('\u200F\nMixture\n \u200E\u061C \nFlaps\n\u200F'),
+      ).toEqual({
+        items: [
+          { type: ItemType.Challenge, challenge: 'Mixture' },
+          { type: ItemType.Blank },
+          { type: ItemType.Challenge, challenge: 'Flaps' },
+        ],
+        problems: [],
+      });
+    });
+
+    it('reads a response with nothing to show as none', () => {
+      expect(parseItems('Mixture .... \u200F').items).toEqual([
+        { type: ItemType.Challenge, challenge: 'Mixture' },
+      ]);
+    });
+
+    it('reports a marker, a heading and a key with nothing to show after it', () => {
+      const { file, problems } = parseChecklistText(
+        'Name: \u200F\n# \u200F\n# Normal\n## \u200F\n## List\n### \u200F\n> \u200F\nNOTE: \u200F\n-> \u200F <-\n! \u200F\n\u200F .... ON\n\\\u200F',
+      );
+      expect(file).toEqual(buildFile([]));
+      expect(problems.map(({ code, line }) => [code, line])).toEqual(
+        [1, 2, 4, 6, 7, 8, 9, 10, 11, 12].map((line) => [
+          TextCode.MissingText,
+          line,
+        ]),
+      );
+    });
+  });
+
+  describe('direction marks around a marker', () => {
+    it.each(['\u200E', '\u200F', '\u061C', '\u200F\u200E'])(
+      'reads every marker after %j',
+      (mark) => {
+        const { file, problems } = parseChecklistText(
+          [
+            `${mark}Name: Trainer`,
+            `${mark}# الطوارئ`,
+            `${mark}## List`,
+            `${mark}### Title`,
+            `${mark}> Text`,
+            `${mark}! Mixture .... IDLE`,
+            `${mark}---`,
+            `${mark}NOTE: Note`,
+            `${mark}-> ${mark}### Centered <-`,
+          ].join('\n'),
+        );
+        expect(problems).toEqual([]);
+        expect(file).toEqual({
+          ...buildFile(
+            [
+              { type: ItemType.Title, text: 'Title' },
+              { type: ItemType.Text, text: 'Text' },
+              {
+                type: ItemType.Challenge,
+                challenge: 'Mixture',
+                response: 'IDLE',
+                memory: true,
+              },
+              { type: ItemType.Blank },
+              { type: ItemType.Note, text: 'Note' },
+              { type: ItemType.Title, text: 'Centered', centered: true },
+            ],
+            'الطوارئ',
+            Category.Emergency,
+          ),
+          metadata: { name: 'Trainer' },
+        });
+      },
+    );
+
+    it.each(['\u200E', '\u200F', '\u061C', '\u200F\u200E'])(
+      'reads a closing marker before %j',
+      (mark) => {
+        const { file, problems } = parseChecklistText(
+          `# Fire {emergency}${mark}\n## List\n-> Mixture <-${mark}\n---${mark}\nFlaps`,
+        );
+        expect(problems).toEqual([]);
+        expect(file).toEqual(
+          buildFile(
+            [
+              {
+                type: ItemType.Challenge,
+                challenge: 'Mixture',
+                centered: true,
+              },
+              { type: ItemType.Blank },
+              { type: ItemType.Challenge, challenge: 'Flaps' },
+            ],
+            'Fire',
+            Category.Emergency,
+          ),
+        );
+      },
+    );
+
+    it('keeps the indent, whichever side of the mark it is on', () => {
+      expect(
+        parseItems('  \u200F> One\n\u200F  > One\n  \u200F  > Two'),
+      ).toEqual({
+        items: [
+          { type: ItemType.Text, text: 'One', indent: 1 },
+          { type: ItemType.Text, text: 'One', indent: 1 },
+          { type: ItemType.Text, text: 'Two', indent: 2 },
+        ],
+        problems: [],
+      });
+    });
+
+    it('keeps the indent of a keyword behind a mark, and its column', () => {
+      expect(parseItems('\u200F  تحذير: حريق\n\u200F  NOTE:')).toEqual({
+        items: [{ type: ItemType.Warning, text: 'حريق', indent: 1 }],
+        problems: [
+          {
+            code: TextCode.MissingText,
+            severity: Severity.Error,
+            line: 4,
+            column: 4,
+          },
+        ],
+      });
+    });
+
+    it('reports a column of the line as it was typed', () => {
+      const { problems } = parseItems(
+        '\u200F#### Deep\n  \u200F\u200F> \n\u200F-> \u200F# Normal <-\n\u200F# Fire {fire}',
+      );
+      expect(problems).toEqual([
+        {
+          code: TextCode.HeadingTooDeep,
+          severity: Severity.Error,
+          line: 3,
+          column: 2,
+        },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 4,
+          column: 5,
+        },
+        {
+          code: TextCode.CenteredHeading,
+          severity: Severity.Error,
+          line: 5,
+          column: 6,
+        },
+        {
+          code: TextCode.UnknownCategory,
+          severity: Severity.Error,
+          line: 6,
+          column: 9,
+        },
+      ]);
+    });
+
+    it('keeps a mark that is part of a text', () => {
+      const items: ChecklistItem[] = [
+        { type: ItemType.Challenge, challenge: '\u200FMixture\u200F' },
+        { type: ItemType.Title, text: '\u200FTitle\u200F' },
+        { type: ItemType.Challenge, challenge: '\u200F.5 PSI' },
+        { type: ItemType.Challenge, challenge: '\u200F#5 tank' },
+        { type: ItemType.Challenge, challenge: '\u200F-> Fuel' },
+      ];
+      expect(
+        parseItems(
+          '\u200FMixture\u200F\n### \u200FTitle\u200F\n\u200F.5 PSI\n\u200F#5 tank\n\u200F-> Fuel',
+        ),
+      ).toEqual({ items, problems: [] });
+    });
+
+    it('passes over no other direction control', () => {
+      expect(parseItems('\u202E# Fire').items).toEqual([
+        { type: ItemType.Challenge, challenge: '\u202E# Fire' },
+      ]);
+    });
+  });
+
   it('returns a file the schema accepts, whatever the text', () => {
     const texts = [
       sample,
@@ -966,6 +1148,24 @@ describe('formatChecklistText', () => {
       formatText(buildFile([blank, blank, mixture, blank, mixture, blank])),
     ).toBe('# Normal\n## List\n---\n\nMixture\n\nMixture\n---\n');
     expect(formatText(buildFile([blank]))).toBe('# Normal\n## List\n---\n');
+  });
+
+  it('escapes a marker behind a direction mark', () => {
+    const file = buildFile(
+      [
+        { type: ItemType.Challenge, challenge: '\u200F# Engine' },
+        { type: ItemType.Challenge, challenge: '\u200F ! Fuel' },
+        { type: ItemType.Challenge, challenge: '---\u200F' },
+        { type: ItemType.Challenge, challenge: '\u200FFuel' },
+      ],
+      'Fire {emergency}\u200F',
+      Category.Emergency,
+    );
+    const text = formatText(file);
+    expect(text).toBe(
+      '# Fire \\{emergency}\u200F\n## List\n\\\u200F# Engine\n\\\u200F ! Fuel\n\\---\u200F\n\u200FFuel\n',
+    );
+    expect(parseChecklistText(text).file).toEqual(file);
   });
 
   it('escapes what would read as something else', () => {
@@ -1234,7 +1434,16 @@ describe('formatChecklistText with ids and origins', () => {
 
 describe('memoryMarkerSchema', () => {
   it('accepts a prefix and an empty marker', () => {
-    for (const marker of ['!', 'MEMORY:', '[M]', 'M', '-', '', 'ذاكرة:']) {
+    for (const marker of [
+      '!',
+      'MEMORY:',
+      '[M]',
+      'M',
+      '-',
+      '',
+      'ذاكرة:',
+      '⚠️',
+    ]) {
       expect(memoryMarkerSchema.safeParse(marker).success).toBe(true);
     }
   });
@@ -1253,6 +1462,9 @@ describe('memoryMarkerSchema', () => {
       'a b',
       '\\',
       ' !',
+      '\u200F',
+      '\u200F!',
+      '\u202E!',
     ]) {
       expect(memoryMarkerSchema.safeParse(marker).success, marker).toBe(false);
     }
@@ -1331,6 +1543,12 @@ describe('formatChecklistText, then parseChecklistText', () => {
     '%16%',
     '~',
     ',',
+    '\u200F',
+    '\u200E ',
+    '\u200F# ',
+    '\u061C>',
+    '<-\u200F',
+    '{emergency}\u200E',
   ];
 
   function buildFiles(count: number): ChecklistFile[] {
@@ -1342,7 +1560,7 @@ describe('formatChecklistText, then parseChecklistText', () => {
       const line = Array.from({ length }, () => pick(pieces))
         .join('')
         .trim();
-      return line === '' ? 'x' : line;
+      return lineSchema.safeParse(line).success ? line : 'x';
     };
     const buildLayout = () => {
       const roll = random();

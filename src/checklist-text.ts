@@ -16,6 +16,7 @@ import {
   type MemoryLeftOutLoss,
   type OriginLeftOutLoss,
 } from '@/export-losses.js';
+import { directionMarks, trimLine } from '@/invisible-characters.js';
 import {
   type ChecklistFile,
   type ChecklistMetadata,
@@ -75,8 +76,13 @@ export interface ParsedChecklistText {
 
 const HEADING = /^(#+)(?:\s+(.*))?$/u;
 const METADATA = /^([\p{L}\p{M}\p{Cf} ]+?)\s*:(.*)$/u;
-const CATEGORY_TAG = /(?:^|\s)\{([^{}\\]*)\}$/u;
-const BLANK_MARK = /^-{3,}$/u;
+
+/** Space and direction marks, which may stand before a marker that opens a line and after one that closes it. */
+const MARGIN = `[\\s${[...directionMarks].join('')}]*`;
+const LEADING_MARGIN = new RegExp(`^${MARGIN}`, 'u');
+const CATEGORY_TAG = new RegExp(`(?:^|\\s)\\{([^{}\\\\]*)\\}${MARGIN}$`, 'u');
+const CENTERED = new RegExp(`^->(.*)<-${MARGIN}$`, 'u');
+const BLANK_MARK = new RegExp(`^-{3,}${MARGIN}$`, 'u');
 
 /** A challenge no longer than this sets where its checklist's leaders end. */
 const LEADER_COLUMN_LIMIT = 44;
@@ -94,6 +100,7 @@ const MIN_LEADER_DOTS = 4;
  * - An empty line between two items of a checklist is a blank item. `---` is a blank item anywhere.
  * - Two leading spaces, or a tab, are one indent level. `-> … <-` centers a line.
  * - `\` makes the next character literal.
+ * - Direction marks before a marker that opens a line, or after `<-`, `---` or a tag, are passed over. Any other is part of the text, and a text of only invisible characters is empty.
  *
  * The metadata keys, the keywords and the categories are read in English and in Arabic.
  */
@@ -112,13 +119,14 @@ export function parseChecklistText(
 
   const lines = text.replace(/^\uFEFF/u, '').split(/\r\n|[\n\r\u2028\u2029]/u);
   for (const [index, raw] of lines.entries()) {
-    const content = raw.trim();
+    const shown = dropMarksBeforeMarker(raw, memoryMarker);
+    const content = trimLine(shown);
     if (content === '') {
       pendingBlanks += 1;
       continue;
     }
-    const margin = raw.slice(0, raw.length - raw.trimStart().length);
-    const column = margin.length + 1;
+    const margin = shown.slice(0, shown.length - shown.trimStart().length);
+    const column = raw.length - shown.length + margin.length + 1;
     const report = (
       code: TextCode,
       at = column,
@@ -255,13 +263,14 @@ function readItem(
   memoryMarker: string,
   report: Report,
 ): ChecklistItem | undefined {
-  const isCentered =
-    content.length >= 4 && content.startsWith('->') && content.endsWith('<-');
-  const inner = isCentered ? content.slice(2, -2) : content;
-  const body = inner.trim();
+  const inner = CENTERED.exec(content)?.[1];
+  const shown = dropMarksBeforeMarker(inner ?? content, memoryMarker);
+  const body = trimLine(shown);
   const bodyColumn =
-    column + (isCentered ? 2 + inner.length - inner.trimStart().length : 0);
-  const layout = isCentered ? { centered: true as const } : {};
+    inner === undefined
+      ? column
+      : column + '->'.length + inner.length - shown.trimStart().length;
+  const layout = inner === undefined ? {} : { centered: true as const };
 
   if (body === '') {
     report(TextCode.MissingText);
@@ -351,6 +360,20 @@ function findAfterMarker(body: string, marker: string): string | undefined {
   return rest.trimStart();
 }
 
+/** A line without the direction marks in front of its marker. Marks with no marker after them are part of the text and stay. */
+function dropMarksBeforeMarker(line: string, memoryMarker: string): string {
+  const [margin = ''] = LEADING_MARGIN.exec(line) ?? [];
+  const rest = line.slice(margin.length);
+  const hasMarker =
+    HEADING.test(rest) ||
+    rest.startsWith('>') ||
+    CENTERED.test(rest) ||
+    BLANK_MARK.test(rest) ||
+    splitKeyword(rest) !== undefined ||
+    findAfterMarker(rest, memoryMarker) !== undefined;
+  return hasMarker ? margin.replace(/\S/gu, '') + rest : line;
+}
+
 /** Parts a line at its first leader that no `\` escapes. */
 function splitAtLeader(body: string): [string, string | undefined] {
   let index = 0;
@@ -385,9 +408,9 @@ function isSpace(character: string | undefined): boolean {
   return character !== undefined && /\s/u.test(character);
 }
 
-/** Drops each `\` that makes the character after it literal, then the space at either end. */
+/** Drops each `\` that makes the character after it literal, then the space at either end. Empty when nothing in it shows. */
 function cleanText(raw: string): string {
-  return raw.replace(/\\(.)/gsu, '$1').trim();
+  return trimLine(raw.replace(/\\(.)/gsu, '$1'));
 }
 
 /** What checklist text leaves out: ids and origins, which only the JSON holds, and memory items when the marker is empty. */
@@ -545,15 +568,17 @@ function escapeText(text: string): string {
   return text.replaceAll('\\', '\\\\');
 }
 
-/** Escapes what would make a challenge read as something else: a leader inside it, and a marker at its start. */
+/** Escapes what would make a challenge read as something else: a leader inside it, and a marker at its start, whatever direction marks it is behind. */
 function escapeChallenge(challenge: string, memoryMarker: string): string {
   const escaped = escapeText(challenge).replace(
     /(\s)(\.{2,})(?=\s|$)/gu,
     '$1\\$2',
   );
-  return /^(?:#|>|->|-{3,}$)/u.test(escaped) ||
+  const opening = escaped.replace(LEADING_MARGIN, '');
+  return /^(?:#|>|->)/u.test(opening) ||
+    BLANK_MARK.test(opening) ||
     splitKeyword(escaped) !== undefined ||
-    findAfterMarker(escaped, memoryMarker) !== undefined
+    findAfterMarker(opening, memoryMarker) !== undefined
     ? `\\${escaped}`
     : escaped;
 }

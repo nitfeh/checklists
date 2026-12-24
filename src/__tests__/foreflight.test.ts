@@ -655,6 +655,41 @@ describe('readForeflightFile', () => {
     });
   });
 
+  it('reads a text with nothing to show as none', async () => {
+    const mark = '\u200F';
+    expect(
+      await readItems(
+        { title: mark },
+        { type: 'comment', title: mark, detail: mark },
+        { title: mark, detail: 'CHECK' },
+        { title: 'Fuel', detail: mark, note: `${mark}\nNote` },
+      ),
+    ).toEqual({
+      items: [
+        { type: ItemType.Blank },
+        { type: ItemType.Blank },
+        { type: ItemType.Challenge, challenge: 'CHECK' },
+        { type: ItemType.Challenge, challenge: 'Fuel' },
+        { type: ItemType.Note, text: 'Note' },
+      ],
+      problems: [
+        [ReadCode.MissingText, 0],
+        [ReadCode.MissingText, 1],
+        [ReadCode.MissingText, 2],
+      ],
+    });
+
+    const { file, problems } = await read(
+      buildContent([], {
+        payload: { metadata: { name: mark } },
+        list: { title: mark },
+      }),
+    );
+    expect(file.metadata).toEqual({});
+    expect(file.groups[0]?.checklists).toEqual([]);
+    expect(problems.map(({ code }) => code)).toEqual([ReadCode.MissingText]);
+  });
+
   it('joins a check of several lines, so it stays one to check', async () => {
     expect(
       await readItems({ title: 'Battery\nSwitch', detail: 'OFF\n' }),

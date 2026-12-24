@@ -18,6 +18,13 @@ describe('lineSchema', () => {
     expect(lineSchema.safeParse('').success).toBe(false);
   });
 
+  it('rejects a line of only invisible characters', () => {
+    for (const line of ['\u200E', '\u200F \u061C', '\u202E', '\u200B']) {
+      expect(lineSchema.safeParse(line).success).toBe(false);
+    }
+    expect(lineSchema.parse('\u200FON')).toBe('\u200FON');
+  });
+
   it('rejects a space at either end', () => {
     expect(lineSchema.safeParse(' Mixture').success).toBe(false);
     expect(lineSchema.safeParse('Mixture ').success).toBe(false);

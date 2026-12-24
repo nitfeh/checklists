@@ -183,6 +183,134 @@ describe('findChecklistProblems', () => {
   });
 });
 
+describe('findChecklistProblems with direction controls', () => {
+  it.each([
+    '\u202A',
+    '\u202B',
+    '\u202C',
+    '\u202D',
+    '\u202E',
+    '\u2066',
+    '\u2067',
+    '\u2068',
+    '\u2069',
+  ])('warns of %j in any text of a file, once for each text', (control) => {
+    const text = `${control}ON${control}`;
+    const file: ChecklistFile = {
+      formatVersion: 1,
+      metadata: { name: 'Trainer', registration: text },
+      groups: [
+        {
+          title: text,
+          category: Category.Normal,
+          checklists: [
+            {
+              title: text,
+              items: [
+                mixture,
+                { type: ItemType.Note, text },
+                { type: ItemType.Blank },
+                { type: ItemType.Challenge, challenge: text, response: text },
+                {
+                  type: ItemType.Challenge,
+                  challenge: 'Fuel',
+                  response: text,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const problems = findChecklistProblems(file);
+    const problem = {
+      code: ProblemCode.DirectionControl,
+      severity: Severity.Warning,
+      characters: [control],
+    };
+    expect(problems).toEqual([
+      { ...problem, field: 'registration' },
+      { ...problem, groupIndex: 0 },
+      { ...problem, groupIndex: 0, checklistIndex: 0 },
+      { ...problem, groupIndex: 0, checklistIndex: 0, itemIndex: 1 },
+      { ...problem, groupIndex: 0, checklistIndex: 0, itemIndex: 3 },
+      { ...problem, groupIndex: 0, checklistIndex: 0, itemIndex: 4 },
+    ]);
+    expect(hasChecklistErrors(problems)).toBe(false);
+  });
+
+  it('lists each control of a challenge and its response once', () => {
+    expect(
+      findChecklistProblems(
+        buildFile([
+          {
+            title: 'Normal',
+            category: Category.Normal,
+            checklists: [
+              {
+                title: 'List',
+                items: [
+                  {
+                    type: ItemType.Challenge,
+                    challenge: '\u2067Fuel\u2069',
+                    response: '\u202EON\u2069',
+                  },
+                ],
+              },
+            ],
+          },
+        ]),
+      ),
+    ).toEqual([
+      {
+        code: ProblemCode.DirectionControl,
+        severity: Severity.Warning,
+        groupIndex: 0,
+        checklistIndex: 0,
+        itemIndex: 0,
+        characters: ['\u2067', '\u2069', '\u202E'],
+      },
+    ]);
+  });
+
+  it('takes the three marks as they are, and passes over an origin', () => {
+    expect(
+      findChecklistProblems(
+        buildFile([
+          {
+            title: '\u200FNormal',
+            category: Category.Normal,
+            checklists: [
+              {
+                title: '\u061CList',
+                items: [{ type: ItemType.Text, text: 'ON\u200E' }],
+                origin: {
+                  libraryId: 'base',
+                  entryId: 'list',
+                  version: 1,
+                  title: '\u202EList',
+                  items: [],
+                },
+              },
+            ],
+          },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
+  it('lists them after every other problem', () => {
+    expect(
+      findChecklistProblems({
+        ...buildFile([
+          { title: 'Normal', category: Category.Normal, checklists: [] },
+        ]),
+        metadata: { name: '\u202EA' },
+      }).map(({ code }) => code),
+    ).toEqual([ProblemCode.EmptyGroup, ProblemCode.DirectionControl]);
+  });
+});
+
 describe('hasChecklistErrors', () => {
   it('is false for no problems and for warnings only', () => {
     expect(hasChecklistErrors([])).toBe(false);

@@ -1,4 +1,7 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
+import { listTexts } from '@/checklist-texts.js';
+import type { TextLocation } from '@/export-losses.js';
+import { findDirectionControls } from '@/invisible-characters.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
 import type { Category } from '@/schemas/checklist-group.js';
 import { foldText } from '@/text-folding.js';
@@ -17,6 +20,7 @@ export enum ProblemCode {
   DuplicateGroupTitle = 'duplicateGroupTitle',
   DuplicateChecklistTitle = 'duplicateChecklistTitle',
   CategoryDiffersFromTitle = 'categoryDiffersFromTitle',
+  DirectionControl = 'directionControl',
 }
 
 /** A file with no groups. */
@@ -66,6 +70,14 @@ export interface CategoryDiffersFromTitleProblem {
   titleCategory: Category;
 }
 
+/** A text with characters that turn the direction of the line, so it may show in another order than the one it is stored in: "NO" as "ON". A left-to-right, right-to-left or Arabic letter mark is not one. */
+export type DirectionControlProblem = TextLocation & {
+  code: ProblemCode.DirectionControl;
+  severity: Severity;
+  /** Each such character of the text, or of the challenge and its response, once. */
+  characters: string[];
+};
+
 /** A problem with a checklist file. */
 export type ChecklistProblem =
   | EmptyFileProblem
@@ -73,9 +85,10 @@ export type ChecklistProblem =
   | EmptyChecklistProblem
   | DuplicateGroupTitleProblem
   | DuplicateChecklistTitleProblem
-  | CategoryDiffersFromTitleProblem;
+  | CategoryDiffersFromTitleProblem
+  | DirectionControlProblem;
 
-/** Returns every problem with a checklist file: no groups, then groups that share a title, then for each group its category against its title, no checklists, checklists that share a title and each checklist with no items. An empty list means none was found. */
+/** Returns every problem with a checklist file: no groups, then groups that share a title, then for each group its category against its title, no checklists, checklists that share a title and each checklist with no items, then each text with a direction control in it. An empty list means none was found. */
 export function findChecklistProblems(file: ChecklistFile): ChecklistProblem[] {
   const problems: ChecklistProblem[] = [];
   if (file.groups.length === 0) {
@@ -129,6 +142,18 @@ export function findChecklistProblems(file: ChecklistFile): ChecklistProblem[] {
       }
     });
   });
+
+  for (const { location, texts } of listTexts(file)) {
+    const characters = findDirectionControls(texts.join(''));
+    if (characters.length > 0) {
+      problems.push({
+        code: ProblemCode.DirectionControl,
+        severity: Severity.Warning,
+        ...location,
+        characters,
+      });
+    }
+  }
 
   return problems;
 }

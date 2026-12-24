@@ -762,6 +762,33 @@ describe('readGarminPilotFile', () => {
     });
   });
 
+  it('reads a text with nothing to show as none', async () => {
+    const mark = '\u200F';
+    expect(
+      await readItems(
+        { title: mark, action: mark },
+        { itemType: 11, title: mark, action: `Note\n${mark}` },
+        { title: mark, action: 'OFF' },
+        { title: 'Fuel', action: mark },
+      ),
+    ).toEqual({
+      items: [
+        { type: ItemType.Blank },
+        { type: ItemType.Note, text: 'Note' },
+        { type: ItemType.Challenge, challenge: 'OFF' },
+        { type: ItemType.Challenge, challenge: 'Fuel' },
+      ],
+      problems: [
+        [ReadCode.MissingText, 0],
+        [ReadCode.MissingText, 2],
+      ],
+    });
+
+    const { file, problems } = await read(buildContent([], { name: mark }));
+    expect(file.groups).toEqual([]);
+    expect(problems.map(({ code }) => code)).toEqual([ReadCode.MissingText]);
+  });
+
   it('reports what it does not know of a checklist', async () => {
     const location = { groupIndex: 0, checklistIndex: 0 };
     const cases: [object, string, string[]][] = [

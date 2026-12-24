@@ -1,4 +1,5 @@
 import { convertToAsciiDigit, isDigit } from '@/decimal-digits.js';
+import { directionMarks, trimLine } from '@/invisible-characters.js';
 
 /** A character and what is written for it. */
 export interface CharacterReplacement {
@@ -24,13 +25,6 @@ const commas: ReadonlySet<string> = new Set([
   ',',
   ARABIC_COMMA,
   THOUSANDS_SEPARATOR,
-]);
-
-/** The left-to-right, right-to-left and Arabic letter marks, which show nothing. */
-const directionMarks: ReadonlySet<string> = new Set([
-  '\u200E',
-  '\u200F',
-  '\u061C',
 ]);
 
 /** The nearest equivalents that Unicode's compatibility decomposition does not give. */
@@ -97,7 +91,7 @@ const nearest = new Map<string, string>([
 ]);
 
 /**
- * Replaces each character `isAllowed` rejects with its nearest equivalent: a letter without its accent, a digit of another script, a dash, quote or sign spelled in ASCII. One with no equivalent becomes `?`, and so does a text with nothing else left. A direction mark is dropped and not reported.
+ * Replaces each character `isAllowed` rejects with its nearest equivalent: a letter without its accent, a digit of another script, a dash, quote or sign spelled in ASCII. One with no equivalent becomes `?`, and so does a text with nothing else left, unless it showed nothing to begin with. A direction mark is dropped and not reported.
  * A replacement never joins two numbers: "1½" becomes "1 1/2", and between digits a tatweel, or a comma where the set has none, becomes a space.
  */
 export function replaceCharacters(
@@ -142,7 +136,7 @@ export function replaceCharacters(
     fitted += to;
   });
 
-  if (fitted.trim() === '' && text.trim() !== '') {
+  if (fitted.trim() === '' && trimLine(text) !== '') {
     return { text: '?', replacements: [], lost: [...new Set(composed)] };
   }
   return {

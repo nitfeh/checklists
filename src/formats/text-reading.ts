@@ -1,6 +1,7 @@
 import { Severity } from '@/checklist-problems.js';
 import { type KeywordType, splitKeyword } from '@/checklist-words.js';
 import { findGroupInTitle } from '@/formats/text-group-title.js';
+import { trimLine } from '@/invisible-characters.js';
 import { type ChecklistReadProblem, ReadCode } from '@/read-problems.js';
 import type { ChecklistGroup } from '@/schemas/checklist-group.js';
 import {
@@ -96,7 +97,7 @@ export function readItem(
   line: number,
   problems: ChecklistReadProblem[],
 ): ChecklistItem {
-  const content = shown.trim();
+  const content = trimLine(shown);
   if (content === '') {
     return { type: ItemType.Blank };
   }
@@ -118,16 +119,16 @@ export function readItem(
   }
   const layout = level > 0 ? { indent: Math.min(level, maxIndent) } : {};
 
-  const title = TITLE.exec(content)?.[1];
-  if (title !== undefined) {
+  const title = trimLine(TITLE.exec(content)?.[1] ?? '');
+  if (title !== '') {
     return { type: ItemType.Title, text: title, ...layout };
   }
   const keyword = splitKeyword(content);
   if (keyword && keyword.text !== '') {
     return { ...keyword, ...layout };
   }
-  const [, challenge, response] = RESPONSE.exec(content) ?? [];
-  return challenge !== undefined && response !== undefined
+  const [, challenge = '', response = ''] = RESPONSE.exec(content) ?? [];
+  return trimLine(challenge) !== '' && trimLine(response) !== ''
     ? { type: ItemType.Challenge, challenge, response, ...layout }
     : { type: ItemType.Challenge, challenge: content, ...layout };
 }
@@ -159,7 +160,7 @@ export function readNoteBody(body: string): ChecklistItem[] {
   let alone: { type: KeywordType; item: ChecklistItem } | undefined;
 
   for (const line of body.split(LINE_BREAK)) {
-    const shown = line.trim();
+    const shown = trimLine(line);
     if (shown === '') {
       type = ItemType.Note;
       continue;
@@ -198,6 +199,6 @@ export function hasSeveralLines(text: string | null | undefined): boolean {
 function splitText(text: string | null | undefined): string[] {
   return (text ?? '')
     .split(LINE_BREAK)
-    .map((line) => line.trim())
+    .map(trimLine)
     .filter((line) => line !== '');
 }

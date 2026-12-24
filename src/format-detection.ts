@@ -7,6 +7,7 @@ import { hasGarminAceSignature } from '@/formats/garmin-ace.js';
 import { isGrtListLine } from '@/formats/grt.js';
 import { hasGzipSignature } from '@/formats/gzip.js';
 import { decodeLines } from '@/formats/text-reading.js';
+import { trimLine } from '@/invisible-characters.js';
 import { Format } from '@/schemas/checklist-format.js';
 
 /** This package's own formats. */
@@ -40,12 +41,12 @@ export async function detectFormat(
 
   const { lines } = decodeLines(bytes);
   const firstEntry = lines.find(
-    (line) => line.trim() !== '' && !line.startsWith('#'),
+    (line) => trimLine(line) !== '' && !line.startsWith('#'),
   );
   if (firstEntry !== undefined && isChklstEntry(firstEntry)) {
     return extension === '.afd' ? Format.Afs : Format.DynonSkyview;
   }
-  const firstLine = lines.find((line) => line.trim() !== '');
+  const firstLine = lines.find((line) => trimLine(line) !== '');
   if (firstLine !== undefined && isGrtListLine(firstLine)) {
     return Format.Grt;
   }

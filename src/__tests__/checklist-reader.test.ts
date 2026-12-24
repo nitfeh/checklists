@@ -387,6 +387,79 @@ describe('readGrtFile', () => {
   });
 });
 
+describe('invisible text in a display’s file', () => {
+  const mark = '\u200F';
+
+  it('is empty in a Dynon SkyView file', () => {
+    const { file, problems } = readDynon(
+      mark,
+      `CHKLST0.LINE1, ${mark}`,
+      `CHKLST0.TITLE, ${mark}`,
+      'CHKLST1.TITLE, List',
+      `CHKLST1.LINE1, ${mark}`,
+      'CHKLST1.LINE2, ON',
+    );
+    expect(file.groups[0]?.checklists).toEqual([
+      {
+        title: 'List',
+        items: [
+          { type: ItemType.Blank },
+          { type: ItemType.Challenge, challenge: 'ON' },
+        ],
+      },
+    ]);
+    expect(problems.map(({ code, line }) => [code, line])).toEqual([
+      [ReadCode.MissingText, 3],
+    ]);
+  });
+
+  it('is empty in a GRT file', () => {
+    const { file, problems } = readGrt(
+      mark,
+      `ITEM ${mark}`,
+      `LIST ${mark}`,
+      'LIST List',
+      `ITEM ${mark}`,
+      'ITEM ON',
+    );
+    expect(file.groups[0]?.checklists).toEqual([
+      {
+        title: 'List',
+        items: [
+          { type: ItemType.Blank },
+          { type: ItemType.Challenge, challenge: 'ON' },
+        ],
+      },
+    ]);
+    expect(problems.map(({ code, line }) => [code, line])).toEqual([
+      [ReadCode.MissingText, 3],
+    ]);
+  });
+
+  it.each([
+    `Mixture - ${mark}`,
+    `${mark} - RICH`,
+    `* ${mark} *`,
+    `NOTE: ${mark}`,
+  ])('never makes a part of a line of its own: %j', (shown) => {
+    expect(readShown(shown)).toEqual({
+      item: { type: ItemType.Challenge, challenge: shown },
+      codes: [],
+    });
+  });
+
+  it('never makes a title of its own', () => {
+    const { file } = readDynon(`CHKLST0.TITLE, Emergency: ${mark}`);
+    expect(file.groups).toEqual([
+      {
+        title: 'Emergency',
+        category: Category.Emergency,
+        checklists: [{ title: `Emergency: ${mark}`, items: [] }],
+      },
+    ]);
+  });
+});
+
 describe('seeded files', () => {
   let seed = 1;
   const random = (count: number) => {

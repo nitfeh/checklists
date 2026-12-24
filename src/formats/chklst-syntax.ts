@@ -5,6 +5,7 @@ import {
   readItem,
 } from '@/formats/text-reading.js';
 import type { RenderedChecklist } from '@/formats/text-rendering.js';
+import { trimLine } from '@/invisible-characters.js';
 import {
   type ChecklistReadProblem,
   type ReadChecklistResult,
@@ -66,7 +67,7 @@ export function readChklst(
         line,
       });
     }
-    if (raw.trim() === '' || raw.startsWith('#')) {
+    if (trimLine(raw) === '' || raw.startsWith('#')) {
       continue;
     }
     const entry = ENTRY.exec(raw);
@@ -91,7 +92,7 @@ export function readChklst(
       }
       checklistNumber = number;
       lineNumber = 0;
-      const title = shown.trim();
+      const title = trimLine(shown);
       checklist = title === '' ? undefined : { title, items: [] };
       if (checklist) {
         checklists.push(checklist);
@@ -106,7 +107,7 @@ export function readChklst(
     }
 
     if (!checklist || number !== checklistNumber) {
-      if (shown.trim() !== '') {
+      if (trimLine(shown) !== '') {
         problems.push({
           code: ReadCode.LineOutsideChecklist,
           severity: Severity.Error,

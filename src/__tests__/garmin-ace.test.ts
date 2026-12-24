@@ -694,6 +694,46 @@ describe('readGarminAceFile', () => {
     });
   });
 
+  it('reads a text with nothing to show as none', () => {
+    const mark = '\u200F';
+    expect(
+      readItems(mark, `n1${mark}`, `r0${mark}~RICH`, `r0Mixture~${mark}`),
+    ).toEqual({
+      items: [
+        { type: ItemType.Blank },
+        { type: ItemType.Blank },
+        { type: ItemType.Challenge, challenge: 'RICH' },
+        { type: ItemType.Challenge, challenge: 'Mixture' },
+      ],
+      problems: [10, 11].map((line) => ({
+        code: ReadCode.MissingText,
+        severity: Severity.Warning,
+        line,
+      })),
+      hasErrors: false,
+    });
+
+    const { file, problems } = readGarminAceFile(
+      encode(...header.map(() => mark), `<0${mark}`, `(0${mark}`, 'END'),
+      options,
+    );
+    expect(file).toEqual({
+      formatVersion: 1,
+      metadata: {},
+      groups: [
+        {
+          title: 'Normal procedures',
+          category: Category.Normal,
+          checklists: [],
+        },
+      ],
+    });
+    expect(problems.map(({ code }) => code)).toEqual([
+      ReadCode.MissingGroupTitle,
+      ReadCode.MissingText,
+    ]);
+  });
+
   it('leaves out a checklist with no title, with its items', () => {
     const { file, problems } = read('<0Normal', '(0', 'c0A', '', ')', '>');
     expect(file.groups[0]?.checklists).toEqual([]);

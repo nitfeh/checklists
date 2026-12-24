@@ -10,6 +10,7 @@ import { computeCrc32 } from '@/formats/crc-32.js';
 import { findMetadataLosses, fitCharacters } from '@/formats/format-fitting.js';
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import { decodeLines } from '@/formats/text-reading.js';
+import { trimLine } from '@/invisible-characters.js';
 import {
   type ChecklistReadProblem,
   type ReadChecklistResult,
@@ -306,7 +307,7 @@ export function readGarminAce(
 
   for (const [index, raw] of lines.entries()) {
     const line = index + 2;
-    const text = raw.trim();
+    const text = trimLine(raw);
     const field = headerFields[index];
     if (field) {
       if (text !== '') {
@@ -328,14 +329,15 @@ export function readGarminAce(
       continue;
     }
 
-    const groupTitle = GROUP.exec(raw)?.[1]?.trim();
+    const groupTitle = GROUP.exec(raw)?.[1];
     if (groupTitle !== undefined) {
       checklist = undefined;
-      group = startGroup(groupTitle, line);
+      group = startGroup(trimLine(groupTitle), line);
       continue;
     }
-    const title = CHECKLIST.exec(raw)?.[1]?.trim();
-    if (title !== undefined) {
+    const listTitle = CHECKLIST.exec(raw)?.[1];
+    if (listTitle !== undefined) {
+      const title = trimLine(listTitle);
       group ??= startGroup('', line);
       checklist = title === '' ? undefined : { title, items: [] };
       if (checklist) {
@@ -442,8 +444,8 @@ function readItem(
       : {};
 
   const separator = mark === 'r' ? whole.indexOf('~') : -1;
-  const text = (separator < 0 ? whole : whole.slice(0, separator)).trim();
-  const response = separator < 0 ? '' : whole.slice(separator + 1).trim();
+  const text = trimLine(separator < 0 ? whole : whole.slice(0, separator));
+  const response = separator < 0 ? '' : trimLine(whole.slice(separator + 1));
   if (text === '') {
     problems.push({
       code: ReadCode.MissingText,

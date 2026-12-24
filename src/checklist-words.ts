@@ -1,4 +1,5 @@
 import { Section } from '@/export-losses.js';
+import { trimLine } from '@/invisible-characters.js';
 import type { ChecklistMetadata } from '@/schemas/checklist-file.js';
 import { Category } from '@/schemas/checklist-group.js';
 import { ItemType } from '@/schemas/checklist-item.js';
@@ -102,7 +103,7 @@ export function splitKeyword(
     colon === -1
       ? undefined
       : keywordTypes.get(buildWordKey(text.slice(0, colon)));
-  return type && { type, text: text.slice(colon + 1).trim() };
+  return type && { type, text: trimLine(text.slice(colon + 1)) };
 }
 
 /** Writes an item's text with its type in front, as `splitKeyword` reads it. */

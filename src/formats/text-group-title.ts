@@ -1,4 +1,5 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
+import { trimLine } from '@/invisible-characters.js';
 import { Category } from '@/schemas/checklist-group.js';
 
 /** What a checklist's title says of the group it belongs to. */
@@ -16,6 +17,7 @@ export function findGroupInTitle(whole: string): GroupInTitle {
   const category = findCategoryInTitle(groupTitle);
   return category !== undefined &&
     category !== Category.Normal &&
+    trimLine(title) !== '' &&
     findCategoryInTitle(title) !== category
     ? { groupTitle, category, title }
     : {

@@ -126,15 +126,17 @@ describe('replaceCharacters', () => {
     expect(replaceCharacters('✈️', isAscii).text).toBe('?');
   });
 
-  it('never returns an empty text', () => {
+  it('never empties a text that shows something', () => {
     expect(replaceCharacters('́', isAscii).text).toBe('?');
-    expect(replaceCharacters('\u200F\u202E', isAscii)).toEqual({
-      text: '?',
-      replacements: [],
-      lost: ['\u200F', '\u202E'],
-    });
     expect(replaceCharacters('ــــ', isAscii).text).toBe('?');
-    expect(replaceCharacters('', isAscii).text).toBe('');
+  });
+
+  it('returns an empty text for one with nothing to show', () => {
+    for (const text of ['', ' ', '\u200F', '\u200F\u202E', '\u200B']) {
+      const { text: fitted, lost } = replaceCharacters(text, isAscii);
+      expect(fitted).toBe('');
+      expect(lost).toEqual([]);
+    }
   });
 });
 

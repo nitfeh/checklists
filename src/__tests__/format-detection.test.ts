@@ -48,6 +48,23 @@ async function writeBytes(format: Format): Promise<Uint8Array> {
 const noise = (length: number) =>
   Uint8Array.from({ length }, (_, index) => (index * 37) % 256);
 
+describe('detectFormat with direction marks', () => {
+  it('passes over a line that shows nothing', async () => {
+    for (const [line, format] of [
+      ['CHKLST0.TITLE, List', Format.DynonSkyview],
+      ['LIST Taxi', Format.Grt],
+    ] as const) {
+      expect(await detectFormat(encode(`\u200F\r\n${line}\r\n`))).toBe(format);
+    }
+  });
+
+  it('finds text whose heading comes after a mark', async () => {
+    expect(await detectFormat(encode('\u200F# الطوارئ\n'))).toBe(
+      OwnFormat.ChecklistText,
+    );
+  });
+});
+
 describe('detectFormat', () => {
   it.each(formatSchema.options.filter((id) => id !== Format.Afs))(
     'finds %s from its bytes alone',

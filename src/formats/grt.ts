@@ -6,6 +6,7 @@ import {
   readItem,
 } from '@/formats/text-reading.js';
 import { renderChecklists } from '@/formats/text-rendering.js';
+import { trimLine } from '@/invisible-characters.js';
 import {
   type ChecklistReadProblem,
   type ReadChecklistResult,
@@ -83,12 +84,13 @@ export function readGrt(
 
   for (const [index, raw] of decodeLines(bytes).lines.entries()) {
     const line = index + 1;
-    if (raw.trim() === '') {
+    if (trimLine(raw) === '') {
       continue;
     }
-    const title = LIST.exec(raw)?.[1]?.trim();
+    const listed = LIST.exec(raw)?.[1];
     const shown = ITEM.exec(raw)?.[1];
-    if (title !== undefined) {
+    if (listed !== undefined) {
+      const title = trimLine(listed);
       checklist = title === '' ? undefined : { title, items: [] };
       if (checklist) {
         checklists.push(checklist);
@@ -107,7 +109,7 @@ export function readGrt(
       });
     } else if (checklist) {
       checklist.items.push(readItem(shown, line, problems));
-    } else if (shown.trim() !== '') {
+    } else if (trimLine(shown) !== '') {
       problems.push({
         code: ReadCode.LineOutsideChecklist,
         severity: Severity.Error,
