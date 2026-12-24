@@ -91,6 +91,14 @@ describe('listFormats', () => {
     );
   });
 
+  it('tells the apps on an electronic flight bag from the displays in the aircraft', () => {
+    expect(
+      listFormats()
+        .filter(({ destination }) => destination === 'efb')
+        .map(({ id }) => id),
+    ).toEqual(['garminPilot', 'foreflight']);
+  });
+
   it('has the file names and line lengths of the manuals', () => {
     expect(
       listFormats().map(({ fileName, widths }) => [fileName, widths]),

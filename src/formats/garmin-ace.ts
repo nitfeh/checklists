@@ -36,6 +36,7 @@ const headerFields = [
 /** Garmin avionics. `~` is left out of the characters: it parts a challenge from its response. */
 export const garminAceFormat: ChecklistFormat = {
   id: 'garminAce',
+  destination: 'aircraft',
   extension: '.ace',
   fileName: 'chklist.ace',
   metadataFields: headerFields,

@@ -89,14 +89,14 @@ Three properties hold across the package:
 
 ## Formats
 
-| Format ID      | The file is for         | File name         |
-| -------------- | ----------------------- | ----------------- |
-| `dynonSkyview` | Dynon SkyView           | `CHECKLIST.txt`   |
-| `afs`          | Advanced Flight Systems | `CHKLST.AFD`      |
-| `grt`          | GRT                     | `CHECKLIST.txt`   |
-| `garminAce`    | Garmin avionics         | `chklist.ace`     |
-| `garminPilot`  | Garmin Pilot            | `checklists.gplt` |
-| `foreflight`   | ForeFlight              | `checklists.fmd`  |
+| Format ID      | The file is for         | Opened on | File name         |
+| -------------- | ----------------------- | --------- | ----------------- |
+| `dynonSkyview` | Dynon SkyView           | aircraft  | `CHECKLIST.txt`   |
+| `afs`          | Advanced Flight Systems | aircraft  | `CHKLST.AFD`      |
+| `grt`          | GRT                     | aircraft  | `CHECKLIST.txt`   |
+| `garminAce`    | Garmin avionics         | aircraft  | `chklist.ace`     |
+| `garminPilot`  | Garmin Pilot            | EFB       | `checklists.gplt` |
+| `foreflight`   | ForeFlight              | EFB       | `checklists.fmd`  |
 
 The package also reads and writes its own JSON file, with the extension `.ncl`, which stores every property of the model.
 

@@ -49,6 +49,7 @@ import { foldText } from '@/text-folding.js';
 /** Garmin Pilot. Its guide gives no limit on a text's length or characters. */
 export const garminPilotFormat: ChecklistFormat = {
   id: 'garminPilot',
+  destination: 'efb',
   extension: '.gplt',
   fileName: 'checklists.gplt',
   metadataFields: ['name'],

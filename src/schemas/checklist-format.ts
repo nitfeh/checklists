@@ -20,9 +20,13 @@ export interface ChecklistCharacterSet {
   added: string;
 }
 
+/** Where a format's file is opened: an app on an electronic flight bag, or a display installed in the aircraft. */
+export type ChecklistDestination = 'efb' | 'aircraft';
+
 /** A format and what it carries. */
 export interface ChecklistFormat {
   id: ChecklistFormatId;
+  destination: ChecklistDestination;
   /** With its dot. */
   extension: string;
   /** The name a written file is given. */

@@ -45,6 +45,7 @@ import type { ReadOptions, WriteOptions } from '@/schemas/format-options.js';
 /** ForeFlight. Its guide gives no limit on a text's length or characters. */
 export const foreflightFormat: ChecklistFormat = {
   id: 'foreflight',
+  destination: 'efb',
   extension: '.fmd',
   fileName: 'checklists.fmd',
   metadataFields: ['name', 'makeAndModel', 'registration'],

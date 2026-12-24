@@ -12,6 +12,7 @@ import type { WriteOptions } from '@/schemas/format-options.js';
 /** Advanced Flight Systems. A line's 96 characters count what stands in front of its text. */
 export const afsFormat: ChecklistFormat = {
   id: 'afs',
+  destination: 'aircraft',
   extension: '.AFD',
   fileName: 'CHKLST.AFD',
   metadataFields: [],

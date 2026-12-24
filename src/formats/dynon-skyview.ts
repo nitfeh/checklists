@@ -8,6 +8,7 @@ import type { WriteOptions } from '@/schemas/format-options.js';
 /** Dynon SkyView. 31 characters fit a 40% page and 40 a 50% page. */
 export const dynonSkyviewFormat: ChecklistFormat = {
   id: 'dynonSkyview',
+  destination: 'aircraft',
   extension: '.txt',
   fileName: 'CHECKLIST.txt',
   metadataFields: [],

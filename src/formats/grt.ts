@@ -21,6 +21,7 @@ import type { ReadOptions, WriteOptions } from '@/schemas/format-options.js';
 /** GRT. Its manuals give no line length. */
 export const grtFormat: ChecklistFormat = {
   id: 'grt',
+  destination: 'aircraft',
   extension: '.txt',
   fileName: 'CHECKLIST.txt',
   metadataFields: [],
