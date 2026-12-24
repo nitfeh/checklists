@@ -16,7 +16,11 @@ import {
   type MemoryLeftOutLoss,
   type OriginLeftOutLoss,
 } from '@/export-losses.js';
-import { directionMarks, trimLine } from '@/invisible-characters.js';
+import {
+  countColumns,
+  directionMarks,
+  trimLine,
+} from '@/invisible-characters.js';
 import {
   type ChecklistFile,
   type ChecklistMetadata,
@@ -84,7 +88,7 @@ const CATEGORY_TAG = new RegExp(`(?:^|\\s)\\{([^{}\\\\]*)\\}${MARGIN}$`, 'u');
 const CENTERED = new RegExp(`^->(.*)<-${MARGIN}$`, 'u');
 const BLANK_MARK = new RegExp(`^-{3,}${MARGIN}$`, 'u');
 
-/** A challenge no longer than this sets where its checklist's leaders end. */
+/** A challenge of no more columns than this sets where its checklist's leaders end. */
 const LEADER_COLUMN_LIMIT = 44;
 const MIN_LEADER_DOTS = 4;
 
@@ -514,10 +518,10 @@ function formatItems(
         item.type === ItemType.Challenge &&
         item.response !== undefined &&
         item.centered === undefined
-          ? [formatItemStart(item, memoryMarker, language).length]
+          ? [countColumns(formatItemStart(item, memoryMarker, language))]
           : [],
       )
-      .filter((length) => length <= LEADER_COLUMN_LIMIT),
+      .filter((columns) => columns <= LEADER_COLUMN_LIMIT),
   );
 
   return items.map((item, index) => {
@@ -534,7 +538,7 @@ function formatItems(
     }
     const dots = Math.max(
       MIN_LEADER_DOTS,
-      leaderColumn + MIN_LEADER_DOTS - start.length,
+      leaderColumn + MIN_LEADER_DOTS - countColumns(start),
     );
     return `${start} ${'.'.repeat(dots)} ${response}`;
   });

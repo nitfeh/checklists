@@ -1115,6 +1115,47 @@ describe('formatChecklistText', () => {
     ).toBe(`# Normal\n## List\n${long} .... ON\nAbc .... OFF\n`);
   });
 
+  it('ends the leaders in one column whatever the marks and invisible characters of a challenge', () => {
+    expect(
+      formatText(
+        buildFile([
+          { type: ItemType.Challenge, challenge: 'البطارية', response: 'مغلق' },
+          { type: ItemType.Challenge, challenge: 'المُولِّد', response: 'مُغلق' },
+          { type: ItemType.Challenge, challenge: '\u200FABC', response: 'ON' },
+          { type: ItemType.Challenge, challenge: 'Cafe\u0301', response: 'ON' },
+        ]),
+      ),
+    ).toBe(
+      [
+        '# Normal',
+        '## List',
+        'البطارية .... مغلق',
+        'المُولِّد ...... مُغلق',
+        '\u200FABC ......... ON',
+        'Cafe\u0301 ........ ON',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('counts no mark in the 44 characters', () => {
+    const write = (challenge: string) =>
+      formatText(
+        buildFile([
+          { type: ItemType.Challenge, challenge, response: 'ON' },
+          { type: ItemType.Challenge, challenge: 'Abc', response: 'OFF' },
+        ]),
+      );
+    const longest = 'بُ'.repeat(44);
+    expect(write(longest)).toBe(
+      `# Normal\n## List\n${longest} .... ON\nAbc ${'.'.repeat(45)} OFF\n`,
+    );
+    const tooLong = 'بُ'.repeat(45);
+    expect(write(tooLong)).toBe(
+      `# Normal\n## List\n${tooLong} .... ON\nAbc .... OFF\n`,
+    );
+  });
+
   it('writes each type of item with its marker', () => {
     expect(
       formatText(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  countColumns,
   directionMarks,
   findDirectionControls,
   trimLine,
@@ -36,6 +37,33 @@ describe('trimLine', () => {
       expect(trimLine(text)).toBe(text);
     },
   );
+});
+
+describe('countColumns', () => {
+  it.each([
+    ['nothing', '', 0],
+    ['Latin letters and a space', 'Fuel pump', 9],
+    ['Arabic letters', 'المولد', 6],
+    ['Arabic letters with their marks', 'المُولِّد', 6],
+    ['the three direction marks', '\u200EA\u200FB\u061C', 2],
+    ['a zero-width joiner', 'A\u200DB', 2],
+    ['a letter and its accent', 'e\u0301', 1],
+    ['a letter in a circle', 'A\u20DD', 1],
+  ])(
+    'counts no column for a mark or an invisible character: %s',
+    (_, text, columns) => {
+      expect(countColumns(text)).toBe(columns);
+    },
+  );
+
+  it.each([
+    ['a tatweel', 'ا\u0640ب', 3],
+    ['an Arabic number sign', '\u0600\u0661', 2],
+    ['a vowel with a space of its own', '\u0915\u093E', 2],
+    ['an emoji, which is two columns wide', '🛩\uFE0F', 2],
+  ])('counts what shows: %s', (_, text, columns) => {
+    expect(countColumns(text)).toBe(columns);
+  });
 });
 
 describe('findDirectionControls', () => {
