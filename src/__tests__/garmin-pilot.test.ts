@@ -318,6 +318,12 @@ describe('writing garminPilot', () => {
       ['Other', 'normal', [0, 3], undefined],
       ['Normal', 'normal', [0, 3], 'other'],
       ['Takeoff and landing', 'normal', [0, 3], 'other'],
+      ['قبل الطيران', 'normal', [0, 0], 'preflight'],
+      ['قبل الإقلاع', 'normal', [0, 1], 'takeoffCruise'],
+      ['الطيران المستوي', 'normal', [0, 1], 'takeoffCruise'],
+      ['قبل الطيران المستقيم', 'normal', [0, 1], 'takeoffCruise'],
+      ['بعد الهبوط', 'normal', [0, 2], 'landing'],
+      ['الإقلاع والهبوط', 'normal', [0, 3], 'other'],
       ['Abnormal', 'abnormal', [1, 4], undefined],
       ['Landing gear', 'abnormal', [1, 4], 'abnormal'],
       ['EMERGENCY', 'emergency', [2, 4], undefined],
@@ -343,6 +349,17 @@ describe('writing garminPilot', () => {
       ]),
     );
     expect(object?.checklists[0]?.subtype).toBe(3);
+  });
+
+  it('spells out a note that starts with an Arabic keyword', async () => {
+    const { written } = await writeItems([
+      { type: 'note', text: 'تَحذير: حريق' },
+      { type: 'note', text: 'إنذار: حريق' },
+    ]);
+    expect(written).toEqual([
+      [11, '', 'NOTE: تَحذير: حريق'],
+      [11, '', 'إنذار: حريق'],
+    ]);
   });
 
   it('goes on to the next checklist after a normal one only', async () => {
@@ -623,6 +640,22 @@ describe('readGarminPilotFile', () => {
       ['warning', 'A'],
     ]);
     expect(await readBody('WARNING:')).toEqual([['note', 'WARNING:']]);
+    expect(await readBody('WARNING:\n\nDo not')).toEqual([
+      ['warning', 'Do not'],
+    ]);
+    expect(await readBody('WARNING: A\nCAUTION:\n\nNOTE:')).toEqual([
+      ['warning', 'A'],
+      ['warning', 'CAUTION:'],
+      ['note', 'NOTE:'],
+    ]);
+    expect(await readBody('تحذير: حريق\nاهبط\n\nبعد')).toEqual([
+      ['warning', 'حريق'],
+      ['warning', 'اهبط'],
+      ['note', 'بعد'],
+    ]);
+    expect(await readBody('تَنبيه:\nسطح ساخن')).toEqual([
+      ['caution', 'سطح ساخن'],
+    ]);
   });
 
   it('joins a check of several lines, so it stays one to check', async () => {
@@ -840,6 +873,8 @@ describe('seeded garminPilot files', () => {
     'NOTE:',
     'caution:',
     'WARNING:',
+    'تحذير:',
+    'مُلاحظة:',
     '"',
     '\\',
     '\\n',

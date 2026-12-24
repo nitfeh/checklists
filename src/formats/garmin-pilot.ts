@@ -1,4 +1,5 @@
 import { hasChecklistErrors } from '@/checklist-problems.js';
+import { findSectionsInTitle, splitKeyword } from '@/checklist-words.js';
 import type {
   ExportLoss,
   GarminPilotSection,
@@ -15,7 +16,6 @@ import {
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import { findTarEntry, packTarEntry } from '@/formats/tar.js';
 import {
-  KEYWORD,
   hasSeveralLines,
   joinLines,
   readNoteBody,
@@ -44,7 +44,6 @@ import {
   type GarminPilotItem,
   garminPilotContentSchema,
 } from '@/schemas/garmin-pilot-content.js';
-import { foldText } from '@/text-folding.js';
 
 /** Garmin Pilot. Its guide gives no limit on a text's length or characters. */
 export const garminPilotFormat: ChecklistFormat = {
@@ -90,20 +89,13 @@ const sections: Record<GarminPilotSection, SectionPlace> = {
   emergency: { category: 'emergency', type: 2, subtype: 4 },
 };
 
-const sectionWords: readonly (readonly [GarminPilotSection, RegExp])[] = [
-  ['preflight', /\bpre[- ]?flight\b/i],
-  ['takeoffCruise', /\b(?:take[- ]?off|cruise)\b/i],
-  ['landing', /\blanding\b/i],
-];
-
 /** The section for a group: the one its title names when it is a normal group, and `other` when the title names none or several. */
 function findSection({ category, title }: ChecklistGroup): GarminPilotSection {
   if (category !== 'normal') {
     return category;
   }
-  const folded = foldText(title);
-  const named = sectionWords.filter(([, words]) => words.test(folded));
-  return named.length === 1 && named[0] ? named[0][0] : 'other';
+  const named = findSectionsInTitle(title);
+  return named.length === 1 && named[0] ? named[0] : 'other';
 }
 
 /** Whether a title is the app's own name for a section: "Takeoff/Cruise" for `takeoffCruise`. */
@@ -250,7 +242,7 @@ function formatItem(
         losses.push({ code: 'itemTypeLeftOut', ...location, type: 'text' });
         return { itemType: NOTE_ITEM, title: '', action: item.text };
       case 'note':
-        if (!KEYWORD.test(item.text)) {
+        if (!splitKeyword(item.text)?.text) {
           return { itemType: NOTE_ITEM, title: '', action: item.text };
         }
         break;

@@ -113,6 +113,9 @@ describe('detectFormat', () => {
     expect(await detectFormat(encode('Aircraft: Trainer\n'))).toBe(
       'checklistText',
     );
+    expect(await detectFormat(encode('الطائرة: تدريب\n'))).toBe(
+      'checklistText',
+    );
   });
 
   it('believes the bytes over the name', async () => {

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { isKeyword } from '@/checklist-words.js';
+
 /** What starts a memory item in checklist text when no other marker is given. */
 export const defaultMemoryMarker = '!';
 
@@ -9,7 +11,8 @@ export const memoryMarkerSchema = z
   .refine(
     (marker) =>
       !/[\s\\]/u.test(marker) &&
-      !/^(?:#|>|->|-{3,}$|(?:note|caution|warning)(?::|$))/iu.test(marker),
+      !/^(?:#|>|->|-{3,}$)/u.test(marker) &&
+      !isKeyword(marker.replace(/:.*$/u, '')),
   );
 
 /** How checklist text is read and written. */

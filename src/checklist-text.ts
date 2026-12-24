@@ -3,6 +3,13 @@ import {
   type ChecklistProblemSeverity,
   hasChecklistErrors,
 } from '@/checklist-problems.js';
+import {
+  type KeywordType,
+  findCategoryInTag,
+  findMetadataField,
+  metadataWords,
+  splitKeyword,
+} from '@/checklist-words.js';
 import type {
   IdLeftOutLoss,
   MemoryLeftOutLoss,
@@ -13,10 +20,7 @@ import {
   type ChecklistMetadata,
   checklistFormatVersion,
 } from '@/schemas/checklist-file.js';
-import {
-  type ChecklistGroup,
-  checklistCategorySchema,
-} from '@/schemas/checklist-group.js';
+import type { ChecklistGroup } from '@/schemas/checklist-group.js';
 import { type ChecklistItem, maxIndent } from '@/schemas/checklist-item.js';
 import {
   type ChecklistTextOptions,
@@ -26,7 +30,7 @@ import type { Checklist } from '@/schemas/checklist.js';
 
 /**
  * Why a line of checklist text could not be read as written.
- * - `unknownMetadataKey`: a `Key: value` line before the first heading whose key is not one of `Name`, `Aircraft`, `Registration`, `Description`, `Manufacturer` and `Copyright`.
+ * - `unknownMetadataKey`: a `Key: value` line before the first heading whose key is not one of `Name`, `Aircraft`, `Registration`, `Description`, `Manufacturer` and `Copyright`, or its Arabic.
  * - `duplicateMetadataKey`: a metadata key given a second time. The first value is kept.
  * - `missingText`: a heading, a metadata key or an item with nothing after its marker.
  * - `unknownCategory`: a `{…}` at the end of a group's title that names no category. The group keeps the category its title names.
@@ -64,29 +68,8 @@ export interface ParsedChecklistText {
   hasErrors: boolean;
 }
 
-/** The metadata keys of checklist text, in the order they are written, each with the field it sets. */
-const metadataLabels = [
-  ['Name', 'name'],
-  ['Aircraft', 'makeAndModel'],
-  ['Registration', 'registration'],
-  ['Description', 'description'],
-  ['Manufacturer', 'manufacturer'],
-  ['Copyright', 'copyright'],
-] as const satisfies readonly (readonly [string, keyof ChecklistMetadata])[];
-
-const metadataFields = new Map<string, keyof ChecklistMetadata>(
-  metadataLabels.map(([label, field]) => [label.toLowerCase(), field]),
-);
-
-const keywordTypes = new Map<string, 'note' | 'caution' | 'warning'>([
-  ['note', 'note'],
-  ['caution', 'caution'],
-  ['warning', 'warning'],
-]);
-
 const HEADING = /^(#+)(?:\s+(.*))?$/u;
-const METADATA = /^([A-Za-z][A-Za-z ]*?)\s*:(.*)$/u;
-const KEYWORD = /^(note|caution|warning)\s*:(.*)$/iu;
+const METADATA = /^([\p{L}\p{M}\p{Cf} ]+?)\s*:(.*)$/u;
 const CATEGORY_TAG = /(?:^|\s)\{([^{}\\]*)\}$/u;
 const BLANK_MARK = /^-{3,}$/u;
 
@@ -106,6 +89,8 @@ const MIN_LEADER_DOTS = 4;
  * - An empty line between two items of a checklist is a blank item. `---` is a blank item anywhere.
  * - Two leading spaces, or a tab, are one indent level. `-> … <-` centers a line.
  * - `\` makes the next character literal.
+ *
+ * The metadata keys, the keywords and the categories are read in English and in Arabic.
  */
 export function parseChecklistText(
   text: string,
@@ -224,15 +209,13 @@ function readGroup(
   if (!tag) {
     return { title, category: titleCategory, checklists: [] };
   }
-  const category = checklistCategorySchema.safeParse(
-    (tag[1] ?? '').trim().toLowerCase(),
-  );
-  if (!category.success) {
+  const category = findCategoryInTag(tag[1] ?? '');
+  if (!category) {
     report('unknownCategory', restColumn + rest.lastIndexOf('{'));
   }
   return {
     title,
-    category: category.success ? category.data : titleCategory,
+    category: category ?? titleCategory,
     checklists: [],
   };
 }
@@ -247,7 +230,7 @@ function readMetadataLine(
     report('itemOutsideChecklist');
     return;
   }
-  const field = metadataFields.get((match[1] ?? '').toLowerCase());
+  const field = findMetadataField(match[1] ?? '');
   const value = cleanText(match[2] ?? '');
   if (!field) {
     report('unknownMetadataKey');
@@ -292,7 +275,7 @@ function readItem(
   }
 
   const readText = (
-    type: 'title' | 'text' | 'note' | 'caution' | 'warning',
+    type: 'title' | 'text' | KeywordType,
     rawText: string,
   ): ChecklistItem | undefined => {
     const text = cleanText(rawText);
@@ -315,10 +298,9 @@ function readItem(
   if (body.startsWith('>')) {
     return readText('text', body.slice(1));
   }
-  const keyword = KEYWORD.exec(body);
-  const keywordType = keywordTypes.get((keyword?.[1] ?? '').toLowerCase());
-  if (keywordType) {
-    return readText(keywordType, keyword?.[2] ?? '');
+  const keyword = splitKeyword(body);
+  if (keyword) {
+    return readText(keyword.type, keyword.text);
   }
 
   return readChallenge(body, bodyColumn, layout, report);
@@ -420,10 +402,12 @@ export function formatChecklistText(
     losses.push({ code: 'idLeftOut' });
   }
   const lines: string[] = [];
-  for (const [label, field] of metadataLabels) {
+  for (const field of Object.keys(
+    metadataWords,
+  ) as (keyof ChecklistMetadata)[]) {
     const value = file.metadata[field];
     if (value !== undefined) {
-      lines.push(`${label}: ${escapeText(value)}`);
+      lines.push(`${metadataWords[field].en[0]}: ${escapeText(value)}`);
     }
   }
 
@@ -548,7 +532,8 @@ function escapeChallenge(challenge: string, memoryMarker: string): string {
     /(\s)(\.{2,})(?=\s|$)/gu,
     '$1\\$2',
   );
-  return /^(?:#|>|->|-{3,}$|(?:note|caution|warning)\s*:)/iu.test(escaped) ||
+  return /^(?:#|>|->|-{3,}$)/u.test(escaped) ||
+    splitKeyword(escaped) !== undefined ||
     findAfterMarker(escaped, memoryMarker) !== undefined
     ? `\\${escaped}`
     : escaped;

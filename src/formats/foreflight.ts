@@ -1,4 +1,5 @@
 import { hasChecklistErrors } from '@/checklist-problems.js';
+import { splitKeyword } from '@/checklist-words.js';
 import type {
   ExportLoss,
   GroupLocation,
@@ -63,8 +64,6 @@ export const foreflightFormat: ChecklistFormat = {
 const KEY = new TextEncoder().encode('81e06e41a93f3848');
 const SCHEMA_VERSION = '1.0';
 const DETAIL_ITEM = 'comment';
-/** A keyword at the start of a text, with or without text after it. A keyword alone above a line of a note is read as that line's. */
-const STARTS_WITH_KEYWORD = /^(?:note|caution|warning)\s*:/iu;
 
 /** The three groups a file always has, in the order the app shows them. */
 const categories = checklistCategorySchema.options;
@@ -191,10 +190,8 @@ function formatItems(
         return;
       }
       case 'note': {
-        // A note that starts with a keyword is spelled out, or it would be read as that type.
-        const text = STARTS_WITH_KEYWORD.test(item.text)
-          ? spellOut(item.text)
-          : item.text;
+        // A note that starts with a keyword is spelled out, or it would be read as that type. One with nothing after it too: it is read as the type of the line below.
+        const text = splitKeyword(item.text) ? spellOut(item.text) : item.text;
         if (lastCheck) {
           lastCheck.note =
             lastCheck.note === undefined ? text : `${lastCheck.note}\n${text}`;

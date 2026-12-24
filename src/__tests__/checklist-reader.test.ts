@@ -183,6 +183,8 @@ describe('items', () => {
     ['STARTOVER ----', { type: 'challenge', challenge: 'STARTOVER ----' }],
     ['note: Max drop', { type: 'note', text: 'Max drop' }],
     ['CAUTION:', { type: 'challenge', challenge: 'CAUTION:' }],
+    ['تَحذير: حريق', { type: 'warning', text: 'حريق' }],
+    ['تنبيه:', { type: 'challenge', challenge: 'تنبيه:' }],
     ['* Run-up *', { type: 'title', text: 'Run-up' }],
     [
       '    Oil - %25%',
@@ -224,6 +226,29 @@ describe('groups', () => {
       ['EMERGENCY', 'emergency', ['FIRE', 'GEAR']],
       ['Emergency', 'emergency', ['Emergency landing']],
       ['Normal', 'normal', ['POH: V-SPEEDS']],
+    ]);
+  });
+});
+
+describe('groups in Arabic', () => {
+  it('reads a group from a title that names an abnormal or emergency one', () => {
+    const { file } = readDynon(
+      'CHKLST0.TITLE, قبل الإقلاع',
+      'CHKLST1.TITLE, الطوارئ: حريق',
+      'CHKLST2.TITLE, الهبوط الاضطراري',
+      'CHKLST3.TITLE, الحالات غير الاعتيادية: عطل المولد',
+    );
+    expect(
+      file.groups.map(({ title, category, checklists }) => [
+        title,
+        category,
+        checklists.map((checklist) => checklist.title),
+      ]),
+    ).toEqual([
+      ['Normal', 'normal', ['قبل الإقلاع']],
+      ['الطوارئ', 'emergency', ['حريق']],
+      ['Emergency', 'emergency', ['الهبوط الاضطراري']],
+      ['الحالات غير الاعتيادية', 'abnormal', ['عطل المولد']],
     ]);
   });
 });

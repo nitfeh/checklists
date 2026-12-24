@@ -386,6 +386,18 @@ describe('writing foreflight', () => {
     });
   });
 
+  it('spells out a note that starts with an Arabic keyword, even with nothing after it', async () => {
+    const { written } = await writeItems([
+      check,
+      { type: 'note', text: 'تَحذير: حريق' },
+      { type: 'note', text: 'تنبيه:' },
+      { type: 'note', text: 'إنذار: حريق' },
+    ]);
+    expect(written).toEqual([
+      { title: 'A', note: 'NOTE: تَحذير: حريق\nNOTE: تنبيه:\nإنذار: حريق' },
+    ]);
+  });
+
   it('writes any character as it is', async () => {
     const { written, losses } = await writeItems([
       { type: 'challenge', challenge: 'خليط "½" \\', response: '✈️' },
@@ -523,6 +535,20 @@ describe('readForeflightFile', () => {
       ],
       problems: [],
     });
+  });
+
+  it('reads the Arabic keywords in a note', async () => {
+    const { items } = await readItems({
+      title: 'A',
+      note: 'تحذير: حريق\nاهبط\n\nملاحظة: بعد\nتنبيه:\nسطح ساخن',
+    });
+    expect(items).toEqual([
+      check,
+      { type: 'warning', text: 'حريق' },
+      { type: 'warning', text: 'اهبط' },
+      { type: 'note', text: 'بعد' },
+      { type: 'caution', text: 'سطح ساخن' },
+    ]);
   });
 
   it('reads a detail item as its title and a line of its text for each', async () => {
@@ -760,6 +786,8 @@ describe('seeded foreflight files', () => {
     'NOTE:',
     'caution:',
     'WARNING:',
+    'تحذير:',
+    'مُلاحظة:',
     '"',
     '\\',
     '\\n',

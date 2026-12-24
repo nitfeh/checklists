@@ -1,3 +1,4 @@
+import { type KeywordType, splitKeyword } from '@/checklist-words.js';
 import { findGroupInTitle } from '@/formats/text-group-title.js';
 import type { ChecklistReadProblem } from '@/read-problems.js';
 import type { ChecklistGroup } from '@/schemas/checklist-group.js';
@@ -6,17 +7,9 @@ import type { Checklist } from '@/schemas/checklist.js';
 import type { ReadOptions } from '@/schemas/format-options.js';
 
 const TITLE = /^\* (\S(?:.*\S)?) \*$/u;
-/** A type spelled out in front of a text. */
-export const KEYWORD = /^(note|caution|warning)\s*:\s*(\S.*)$/iu;
 /** The first dash with a space after it, and with or without one before. A dash between two numbers is a range, and parts nothing. */
 const RESPONSE =
   /^(\S(?:.*?\S)??)(?<![-\u2013\u2014])(?!(?<=\d)\s*[-\u2013\u2014]+\s+\d)\s*[-\u2013\u2014]+\s+(\S.*)$/u;
-
-export const keywordTypes = new Map<string, 'note' | 'caution' | 'warning'>([
-  ['note', 'note'],
-  ['caution', 'caution'],
-  ['warning', 'warning'],
-]);
 
 /** What parts two lines of text. */
 export const LINE_BREAK = /\r\n|[\n\r\u2028\u2029]/u;
@@ -116,10 +109,9 @@ export function readItem(
   if (title !== undefined) {
     return { type: 'title', text: title, ...layout };
   }
-  const [, keyword = '', text = ''] = KEYWORD.exec(content) ?? [];
-  const type = keywordTypes.get(keyword.toLowerCase());
-  if (type) {
-    return { type, text, ...layout };
+  const keyword = splitKeyword(content);
+  if (keyword && keyword.text !== '') {
+    return { ...keyword, ...layout };
   }
   const [, challenge, response] = RESPONSE.exec(content) ?? [];
   return challenge !== undefined && response !== undefined
@@ -149,21 +141,34 @@ export function groupChecklists(
 /** Reads each line of a note as an item. "CAUTION:" or "WARNING:" holds for the lines below it too, down to an empty line or another keyword, so no part of one is read as a mere note. */
 export function readNoteBody(body: string): ChecklistItem[] {
   const items: ChecklistItem[] = [];
-  let type: 'note' | 'caution' | 'warning' = 'note';
-  // A keyword alone on its line belongs to the text below it.
-  const joined = body.replace(
-    /^([^\S\n\r]*(?:note|caution|warning)\s*:)\s+(?=\S)(?!(?:note|caution|warning)\s*:)/gimu,
-    '$1 ',
-  );
-  for (const line of joined.split(LINE_BREAK)) {
+  let type: KeywordType = 'note';
+  /** A keyword alone on its line, which belongs to the text below it, and the item it is when there is none. */
+  let alone: { type: KeywordType; item: ChecklistItem } | undefined;
+
+  for (const line of body.split(LINE_BREAK)) {
     const shown = line.trim();
     if (shown === '') {
       type = 'note';
       continue;
     }
-    const [, keyword = '', text = shown] = KEYWORD.exec(shown) ?? [];
-    type = keywordTypes.get(keyword.toLowerCase()) ?? type;
-    items.push({ type, text });
+    const keyword = splitKeyword(shown);
+    if (alone) {
+      if (keyword) {
+        items.push(alone.item);
+      } else {
+        type = alone.type;
+      }
+      alone = undefined;
+    }
+    if (keyword?.text === '') {
+      alone = { type: keyword.type, item: { type, text: shown } };
+      continue;
+    }
+    type = keyword?.type ?? type;
+    items.push({ type, text: keyword?.text ?? shown });
+  }
+  if (alone) {
+    items.push(alone.item);
   }
   return items;
 }

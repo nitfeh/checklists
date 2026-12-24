@@ -143,6 +143,33 @@ describe('parseChecklistText', () => {
       ]);
     });
 
+    it('reads every key in Arabic, and reports one it does not know', () => {
+      const { file, problems } = parseChecklistText(
+        'الاسم: قائمة النادي\nالطائرة : طائرة تدريب\nالتَّسجيل: ٱ-١٢\nالوصف: مسودة: ٢\nالشركة المصنعة: الصانع\nحقوق النشر: النادي\nالمالك: النادي\n',
+      );
+      expect(file.metadata).toEqual({
+        name: 'قائمة النادي',
+        makeAndModel: 'طائرة تدريب',
+        registration: 'ٱ-١٢',
+        description: 'مسودة: ٢',
+        manufacturer: 'الصانع',
+        copyright: 'النادي',
+      });
+      expect(problems).toEqual([
+        { code: 'unknownMetadataKey', severity: 'error', line: 7, column: 1 },
+      ]);
+    });
+
+    it('takes a key in either language as the same key', () => {
+      const { file, problems } = parseChecklistText(
+        'الطائرة: Trainer\nAircraft: Tourer\n',
+      );
+      expect(file.metadata).toEqual({ makeAndModel: 'Trainer' });
+      expect(problems.map(({ code }) => code)).toEqual([
+        'duplicateMetadataKey',
+      ]);
+    });
+
     it('keeps the first value of a key given twice', () => {
       const { file, problems } = parseChecklistText(
         'Aircraft: Trainer\n\nAircraft: Tourer\n',
@@ -198,6 +225,39 @@ describe('parseChecklistText', () => {
         ['Engine failures', 'emergency'],
         ['Ground', 'abnormal'],
         ['Emergency', 'normal'],
+      ]);
+    });
+
+    it('takes the category of an Arabic title or tag', () => {
+      const { file, problems } = parseChecklistText(
+        '# الطوارئ\n# المحرك {طوارئ}\n# المحرك {غير اعتيادية}\n# الطوارئ {طبيعية}\n# المحرك {الطوارئ}\n# Engine { Emergencies }\n',
+      );
+      expect(problems).toEqual([]);
+      expect(
+        file.groups.map(({ title, category }) => [title, category]),
+      ).toEqual([
+        ['الطوارئ', 'emergency'],
+        ['المحرك', 'emergency'],
+        ['المحرك', 'abnormal'],
+        ['الطوارئ', 'normal'],
+        ['المحرك', 'emergency'],
+        ['Engine', 'emergency'],
+      ]);
+    });
+
+    it('reports a tag with more in it than a category', () => {
+      const { file, problems } = parseChecklistText(
+        '# المحرك {حالات الطوارئ}\n# Engine {emergency normal}\n# Engine {}\n',
+      );
+      expect(file.groups.map(({ category }) => category)).toEqual([
+        'normal',
+        'normal',
+        'normal',
+      ]);
+      expect(problems.map(({ code }) => code)).toEqual([
+        'unknownCategory',
+        'unknownCategory',
+        'unknownCategory',
       ]);
     });
 
@@ -316,6 +376,20 @@ describe('parseChecklistText', () => {
         { type: 'caution', text: 'Hot surface.' },
         { type: 'warning', text: 'Land now.' },
         { type: 'text', text: 'Close' },
+      ]);
+    });
+
+    it('reads the Arabic keywords, whatever their marks', () => {
+      const { items, problems } = parseItems(
+        'تحذير: اهبط فورا\n  تَنبيه: سطح ساخن\n-> ملاحـظة : انظر اللوحة <-\nإنذار: حريق\nالتحذير: حريق',
+      );
+      expect(problems).toEqual([]);
+      expect(items).toEqual([
+        { type: 'warning', text: 'اهبط فورا' },
+        { type: 'caution', text: 'سطح ساخن', indent: 1 },
+        { type: 'note', text: 'انظر اللوحة', centered: true },
+        { type: 'challenge', challenge: 'إنذار: حريق' },
+        { type: 'challenge', challenge: 'التحذير: حريق' },
       ]);
     });
 
@@ -557,6 +631,13 @@ describe('parseChecklistText', () => {
       ]);
     });
 
+    it('reads an Arabic keyword after a backslash as part of a challenge', () => {
+      expect(parseItems('\\تحذير: مرتين')).toEqual({
+        items: [{ type: 'challenge', challenge: 'تحذير: مرتين' }],
+        problems: [],
+      });
+    });
+
     it('reads escaped dots as part of the challenge', () => {
       expect(parseItems('Wait \\... then check .... DONE').items).toEqual([
         {
@@ -739,6 +820,31 @@ describe('formatChecklistText', () => {
   });
 });
 
+describe('formatChecklistText with Arabic words', () => {
+  it('escapes a challenge that starts with a keyword', () => {
+    expect(
+      formatText(
+        buildFile([
+          { type: 'challenge', challenge: 'تحذير: مرتين' },
+          { type: 'challenge', challenge: 'مُلاحظة : مرتين' },
+          { type: 'challenge', challenge: 'إنذار: مرتين' },
+        ]),
+      ),
+    ).toBe(
+      '# Normal\n## List\n\\تحذير: مرتين\n\\مُلاحظة : مرتين\nإنذار: مرتين\n',
+    );
+  });
+
+  it('writes no tag for a group whose title names its category', () => {
+    expect(formatText(buildFile([], 'الطوارئ', 'emergency'))).toBe(
+      '# الطوارئ\n## List\n',
+    );
+    expect(formatText(buildFile([], 'الطوارئ', 'normal'))).toBe(
+      '# الطوارئ {normal}\n## List\n',
+    );
+  });
+});
+
 describe('formatChecklistText with memory items', () => {
   const items: ChecklistItem[] = [
     { type: 'challenge', challenge: 'Mixture', response: 'IDLE', memory: true },
@@ -827,7 +933,7 @@ describe('formatChecklistText with ids and origins', () => {
 
 describe('memoryMarkerSchema', () => {
   it('accepts a prefix and an empty marker', () => {
-    for (const marker of ['!', 'MEMORY:', '[M]', 'M', '-', '']) {
+    for (const marker of ['!', 'MEMORY:', '[M]', 'M', '-', '', 'ذاكرة:']) {
       expect(memoryMarkerSchema.safeParse(marker).success).toBe(true);
     }
   });
@@ -841,6 +947,8 @@ describe('memoryMarkerSchema', () => {
       '---',
       'note:',
       'Caution',
+      'تحذير',
+      'تَنبيه:',
       'a b',
       '\\',
       ' !',
@@ -903,6 +1011,15 @@ describe('formatChecklistText, then parseChecklistText', () => {
     'Emergency',
     'normal',
     'non-normal',
+    'تحذير:',
+    'تَنبيه :',
+    'ملاحظه: ',
+    '{طوارئ}',
+    ' {طبيعية}',
+    'الطوارئ',
+    'غير ',
+    'اعتيادية',
+    'الاسم: ',
     'é',
     'ع',
     '!',
