@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  andWords,
   categoryTags,
   categoryWords,
   findCategoryInTag,
@@ -21,6 +22,7 @@ describe('the table of words', () => {
       categoryWords,
       metadataWords,
       sectionWords,
+      { and: andWords },
     ].flatMap((words) =>
       Object.values(words).flatMap(({ en, ar }) => [...en, ...ar]),
     );

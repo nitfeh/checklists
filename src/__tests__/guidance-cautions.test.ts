@@ -133,6 +133,69 @@ describe('findGuidanceCautions', () => {
       );
     });
 
+    const isStatusless = (response: string, words = settings) =>
+      findGuidanceCautions(
+        buildList([
+          { type: ItemType.Challenge, challenge: 'المفتاح', response },
+        ]),
+        words,
+      ).some(({ code }) => code === CautionCode.StatuslessResponse);
+
+    it.each([
+      'حسب الحاجة',
+      'تم الفحص',
+      'مفحوص',
+      'مفحوصة',
+      'مضبوط',
+      'مضبوطة',
+      'تم الاختبار',
+      'مكتمل',
+    ])('finds "%s" with the preset', (response) => {
+      expect(isStatusless(response)).toBe(true);
+    });
+
+    it.each([
+      'مفحوص ومضبوط',
+      'مفحوص و مضبوط',
+      'مفحوص وَمضبوط',
+      'مفحوص، مضبوط',
+      'مفحوص، ومضبوط',
+      'تم الفحص وتم الاختبار ومضبوط.',
+      'CHECKED ومضبوط',
+      'مفحوص and SET',
+    ])('finds statusless words joined in "%s"', (response) => {
+      expect(isStatusless(response)).toBe(true);
+    });
+
+    it.each([
+      'وقود',
+      'مفحوص ووقود',
+      'وقود ومفحوص',
+      'مفحوص مضبوط',
+      'مضبوط ٣٠',
+      'مفحوص وممتلئ',
+      'و',
+      'مكتملة',
+    ])('passes "%s"', (response) => {
+      expect(isStatusless(response)).toBe(false);
+    });
+
+    it('finds a word of the caller that starts with a waw', () => {
+      const words = { statuslessResponses: ['تم وضعه', 'واضح', 'مفحوص'] };
+      expect(isStatusless('تم وضعه', words)).toBe(true);
+      expect(isStatusless('مفحوص وتم وضعه وواضح', words)).toBe(true);
+      expect(isStatusless('مفحوص واضح', words)).toBe(false);
+      expect(isStatusless('تم', words)).toBe(false);
+      expect(isStatusless('ضعه', words)).toBe(false);
+    });
+
+    it('reads a response of any length', () => {
+      expect(isStatusless('و'.repeat(100_000))).toBe(false);
+      const long = 'مفحوص و'.repeat(10_000);
+      expect(isStatusless(`${long}مضبوط`)).toBe(true);
+      expect(isStatusless(`${long}ممتلئ`)).toBe(false);
+    });
+
     it('passes a response that states a value, and a challenge with none', () => {
       const file = buildList([
         {
@@ -199,6 +262,28 @@ describe('findGuidanceCautions', () => {
         ).toEqual([]);
       }
     });
+
+    it.each([
+      ['قائمة ما قبل الإقلاع', 'مكتملة'],
+      ['قائمة ما قبل الإقلاع', 'اكتملت'],
+      ['انتهت القائمة', undefined],
+      ['نهاية الإجراء', undefined],
+    ])(
+      'passes "%s" with response "%s" as the last line',
+      (challenge, response) => {
+        const last: ChecklistItem = {
+          type: ItemType.Challenge,
+          challenge,
+          ...(response !== undefined && { response }),
+        };
+        expect(
+          findGuidanceCautions(buildList([mixture, last]), {
+            ...settings,
+            statuslessResponses: statuslessResponsePreset.value,
+          }),
+        ).toEqual([]);
+      },
+    );
 
     it('passes a phrase whatever its marks, and finds it only as whole words', () => {
       const arabic = { completionPhrases: ['اكتملت'] };
@@ -291,6 +376,46 @@ describe('findGuidanceCautions', () => {
           phases,
         }),
       ).toEqual([{ code: CautionCode.MissingPhase, phaseId: 'cruise' }]);
+    });
+
+    /** The phases of a preset that one normal checklist with a title is for. */
+    const findCovered = (title: string, { phases }: typeof handbook) => {
+      const missing = findGuidanceCautions(buildFile(buildGroup([title])), {
+        phases,
+      }).map(
+        (caution) =>
+          caution.code === CautionCode.MissingPhase && caution.phaseId,
+      );
+      return phases.map(({ id }) => id).filter((id) => !missing.includes(id));
+    };
+
+    it.each([
+      ['ما قبل الطيران', 'preflightInspection', undefined],
+      ['الفحص الخارجي', 'preflightInspection', undefined],
+      ['قبل تشغيل المحرك', 'beforeEngineStart', 'beforeStartingEngines'],
+      ['قبل بدء تشغيل المحرك', 'beforeEngineStart', 'beforeStartingEngines'],
+      ['بدء تشغيل المحرك', 'engineStarting', undefined],
+      ['سير الطائرة على الممرات', 'beforeTaxiing', undefined],
+      ['سير الطائرة على الممر', 'beforeTaxiing', undefined],
+      ['قبل السير على الممر', 'beforeTaxiing', undefined],
+      ['قبل الاقلاع', 'beforeTakeoff', 'beforeTakeoff'],
+      ['اختبار المحرك', 'beforeTakeoff', 'beforeTakeoff'],
+      ['بعد الإقلاع', 'afterTakeoff', undefined],
+      ['الصعود', 'afterTakeoff', undefined],
+      ['الطيران المستوي', 'cruise', 'cruise'],
+      ['الطيران المستقيم', 'cruise', 'cruise'],
+      ['النزول', 'descent', undefined],
+      ['قبل الهبوط', 'beforeLanding', 'beforeLanding'],
+      ['الهبوط', 'beforeLanding', 'beforeLanding'],
+      ['بعد الهبوط', 'afterLanding', 'afterLanding'],
+      ['إيقاف المحرك', 'engineShutdownAndSecuring', 'stoppingEngines'],
+      ['إيقاف تشغيل المحرك', 'engineShutdownAndSecuring', 'stoppingEngines'],
+      ['تأمين الطائرة', 'engineShutdownAndSecuring', 'stoppingEngines'],
+    ])('counts "%s" for its phase alone', (title, phase, procedure) => {
+      expect(findCovered(title, handbook)).toEqual([phase]);
+      expect(findCovered(title, regulation)).toEqual(
+        procedure === undefined ? [] : [procedure],
+      );
     });
 
     it('counts a checklist for the phase whose title it holds at most length', () => {

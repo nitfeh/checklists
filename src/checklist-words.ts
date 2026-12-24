@@ -64,6 +64,9 @@ export const sectionWords: Record<NamedSection, WordForms> = {
   [Section.Landing]: { en: ['landing'], ar: ['الهبوط'] },
 };
 
+/** The word that joins two others. Arabic writes it attached to the word after it. */
+export const andWords: WordForms = { en: ['and'], ar: ['و'] };
+
 function listForms<Meaning extends string>(
   words: Record<Meaning, WordForms>,
 ): { meaning: Meaning; form: string; isArabic: boolean }[] {

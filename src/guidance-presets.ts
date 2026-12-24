@@ -32,9 +32,24 @@ export interface GuidancePreset<Value> {
   sources: readonly GuidanceCitation[];
 }
 
-/** Responses the guidance names as stating no status. */
+/** Responses the guidance names as stating no status. The Arabic is ours. */
 export const statuslessResponsePreset: GuidancePreset<string[]> = {
-  value: ['As required', 'Checked', 'Check', 'Set', 'Tested', 'Completed'],
+  value: [
+    'As required',
+    'Checked',
+    'Check',
+    'Set',
+    'Tested',
+    'Completed',
+    'حسب الحاجة',
+    'تم الفحص',
+    'مفحوص',
+    'مفحوصة',
+    'مضبوط',
+    'مضبوطة',
+    'تم الاختبار',
+    'مكتمل',
+  ],
   sources: [
     { document: Guidance.Faa1995, page: '42–43' },
     { document: Guidance.Ac120_71b, paragraph: '5.4' },
@@ -42,9 +57,17 @@ export const statuslessResponsePreset: GuidancePreset<string[]> = {
   ],
 };
 
-/** Words that mark a checklist's end. "completed" is ours, for "Checklist completed". */
+/** Words that mark a checklist's end. "completed" is ours, for "Checklist completed", and so is the Arabic. */
 export const completionPhrasePreset: GuidancePreset<string[]> = {
-  value: ['complete', 'completed', 'end of drill'],
+  value: [
+    'complete',
+    'completed',
+    'end of drill',
+    'اكتملت',
+    'مكتملة',
+    'انتهت القائمة',
+    'نهاية الإجراء',
+  ],
   sources: [
     { document: Guidance.Ac120_71b, paragraph: '4.6.5' },
     { document: Guidance.Ac120_71b, paragraph: '5.1.6' },
@@ -92,10 +115,33 @@ const beforeEngineStartTitles = [
   'before engine start',
   'before starting engine',
   'before start',
+  'قبل تشغيل المحرك',
+  'قبل بدء تشغيل المحرك',
 ];
-const shutdownTitles = ['shutdown', 'securing', 'stopping engine'];
+const beforeTakeoffTitles = [
+  'before takeoff',
+  'run up',
+  'قبل الإقلاع',
+  'اختبار المحرك',
+];
+const cruiseTitles = ['cruise', 'الطيران المستوي', 'الطيران المستقيم'];
+const beforeLandingTitles = [
+  'before landing',
+  'landing',
+  'قبل الهبوط',
+  'الهبوط',
+];
+const afterLandingTitles = ['after landing', 'بعد الهبوط'];
+const shutdownTitles = [
+  'shutdown',
+  'securing',
+  'stopping engine',
+  'إيقاف المحرك',
+  'إيقاف تشغيل المحرك',
+  'تأمين الطائرة',
+];
 
-/** The phases each source lists a checklist for. The ids follow the source's words; the titles that match them are ours. */
+/** The phases each source lists a checklist for. The ids follow the source's words; the titles that match them, in English and in Arabic, are ours. */
 export const phasePresets: Record<
   'airplaneFlyingHandbook' | 'cfr91_503',
   GuidancePreset<GuidancePhase[]>
@@ -106,7 +152,7 @@ export const phasePresets: Record<
       {
         id: 'preflightInspection',
         category: Category.Normal,
-        titles: ['preflight', 'walkaround'],
+        titles: ['preflight', 'walkaround', 'قبل الطيران', 'الفحص الخارجي'],
       },
       {
         id: 'beforeEngineStart',
@@ -116,34 +162,52 @@ export const phasePresets: Record<
       {
         id: 'engineStarting',
         category: Category.Normal,
-        titles: ['engine start', 'starting engine', 'start engine'],
+        titles: [
+          'engine start',
+          'starting engine',
+          'start engine',
+          'تشغيل المحرك',
+        ],
       },
       {
         id: 'beforeTaxiing',
         category: Category.Normal,
-        titles: ['before taxi', 'taxi'],
+        titles: [
+          'before taxi',
+          'taxi',
+          'قبل سير الطائرة على الممرات',
+          'سير الطائرة على الممرات',
+          'قبل سير الطائرة على الممر',
+          'سير الطائرة على الممر',
+          'قبل السير على الممر',
+          'السير على الممر',
+        ],
       },
       {
         id: 'beforeTakeoff',
         category: Category.Normal,
-        titles: ['before takeoff', 'run up'],
+        titles: beforeTakeoffTitles,
       },
       {
         id: 'afterTakeoff',
         category: Category.Normal,
-        titles: ['after takeoff', 'climb'],
+        titles: ['after takeoff', 'climb', 'بعد الإقلاع', 'الصعود'],
       },
-      { id: 'cruise', category: Category.Normal, titles: ['cruise'] },
-      { id: 'descent', category: Category.Normal, titles: ['descent'] },
+      { id: 'cruise', category: Category.Normal, titles: cruiseTitles },
+      {
+        id: 'descent',
+        category: Category.Normal,
+        titles: ['descent', 'النزول'],
+      },
       {
         id: 'beforeLanding',
         category: Category.Normal,
-        titles: ['before landing', 'landing'],
+        titles: beforeLandingTitles,
       },
       {
         id: 'afterLanding',
         category: Category.Normal,
-        titles: ['after landing'],
+        titles: afterLandingTitles,
       },
       {
         id: 'engineShutdownAndSecuring',
@@ -164,18 +228,18 @@ export const phasePresets: Record<
       {
         id: 'beforeTakeoff',
         category: Category.Normal,
-        titles: ['before takeoff', 'run up'],
+        titles: beforeTakeoffTitles,
       },
-      { id: 'cruise', category: Category.Normal, titles: ['cruise'] },
+      { id: 'cruise', category: Category.Normal, titles: cruiseTitles },
       {
         id: 'beforeLanding',
         category: Category.Normal,
-        titles: ['before landing', 'landing'],
+        titles: beforeLandingTitles,
       },
       {
         id: 'afterLanding',
         category: Category.Normal,
-        titles: ['after landing'],
+        titles: afterLandingTitles,
       },
       {
         id: 'stoppingEngines',

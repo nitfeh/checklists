@@ -1,3 +1,4 @@
+import { andWords } from '@/checklist-words.js';
 import type { ItemLocation } from '@/export-losses.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
 import { type ChecklistItem, ItemType } from '@/schemas/checklist-item.js';
@@ -251,17 +252,54 @@ function normalizeWords(text: string): string {
   return foldText(text).replace(/\s+/gu, ' ').trim().replace(/\.$/u, '');
 }
 
-/** Whether a response is only the given words, joined by `&`, `and`, `,` or `/`. */
+/** What parts a response: `&`, a comma, `/` or the English "and". */
+const SEPARATOR = new RegExp(
+  `\\s*(?:[&,\u060C/]|\\b(?:${andWords.en.join('|')})\\b)\\s*`,
+  'iu',
+);
+const [ARABIC_AND] = andWords.ar;
+
+/** Where the word after an Arabic "and" starts, whether attached to it or not. Undefined when there is no "and" at the index. */
+function skipArabicAnd(text: string, index: number): number | undefined {
+  if (!text.startsWith(ARABIC_AND, index)) {
+    return undefined;
+  }
+  const end = index + ARABIC_AND.length;
+  return text[end] === ' ' ? end + 1 : end;
+}
+
+/** Whether a response is only the given words, joined by `&`, `and`, `و`, a comma or `/`. */
 function buildStatuslessTest(
   responses: readonly string[],
 ): (response: string) => boolean {
   const statusless = new Set(responses.map(normalizeWords));
+  const isStatusless = (part: string): boolean => {
+    // A word can start with the letter that is the Arabic "and", so it is tried with it and without.
+    const starts = new Set([0, skipArabicAnd(part, 0) ?? 0]);
+    for (const start of starts) {
+      for (const words of statusless) {
+        const end = start + words.length;
+        if (!part.startsWith(words, start)) {
+          continue;
+        }
+        if (end === part.length) {
+          return true;
+        }
+        const next =
+          part[end] === ' ' ? skipArabicAnd(part, end + 1) : undefined;
+        if (next !== undefined) {
+          starts.add(next);
+        }
+      }
+    }
+    return false;
+  };
   return (response) => {
     const parts = response
-      .split(/\s*(?:&|,|\/|\band\b)\s*/iu)
+      .split(SEPARATOR)
       .map(normalizeWords)
       .filter((part) => part !== '');
-    return parts.length > 0 && parts.every((part) => statusless.has(part));
+    return parts.length > 0 && parts.every(isStatusless);
   };
 }
 
