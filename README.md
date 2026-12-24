@@ -25,7 +25,12 @@ The package is ES modules only and includes its type declarations. It runs on No
 Parse a checklist from text, then write it as a file for a Dynon SkyView display.
 
 ```ts
-import { parseChecklistText, writeChecklistFile } from '@nitfeh/checklists';
+import {
+  Format,
+  WriteStatus,
+  parseChecklistText,
+  writeChecklistFile,
+} from '@nitfeh/checklists';
 
 const text = `
 Name: Cessna 172S
@@ -40,8 +45,8 @@ caution: Do not exceed 1800 RPM during the run-up
 const { file, problems } = parseChecklistText(text);
 console.log(problems);
 
-const result = await writeChecklistFile(file, 'dynonSkyview');
-if (result.status === 'written') {
+const result = await writeChecklistFile(file, Format.DynonSkyview);
+if (result.status === WriteStatus.Written) {
   console.log(result.fileName);
   console.log(new TextDecoder().decode(result.bytes));
   console.log(result.losses.map((loss) => loss.code));
@@ -89,14 +94,14 @@ Three properties hold across the package:
 
 ## Formats
 
-| Format ID      | The file is for         | Opened on | File name         |
-| -------------- | ----------------------- | --------- | ----------------- |
-| `dynonSkyview` | Dynon SkyView           | aircraft  | `CHECKLIST.txt`   |
-| `afs`          | Advanced Flight Systems | aircraft  | `CHKLST.AFD`      |
-| `grt`          | GRT                     | aircraft  | `CHECKLIST.txt`   |
-| `garminAce`    | Garmin avionics         | aircraft  | `chklist.ace`     |
-| `garminPilot`  | Garmin Pilot            | EFB       | `checklists.gplt` |
-| `foreflight`   | ForeFlight              | EFB       | `checklists.fmd`  |
+| Format                | The file is for         | Opened on | File name         |
+| --------------------- | ----------------------- | --------- | ----------------- |
+| `Format.DynonSkyview` | Dynon SkyView           | aircraft  | `CHECKLIST.txt`   |
+| `Format.Afs`          | Advanced Flight Systems | aircraft  | `CHKLST.AFD`      |
+| `Format.Grt`          | GRT                     | aircraft  | `CHECKLIST.txt`   |
+| `Format.GarminAce`    | Garmin avionics         | aircraft  | `chklist.ace`     |
+| `Format.GarminPilot`  | Garmin Pilot            | EFB       | `checklists.gplt` |
+| `Format.Foreflight`   | ForeFlight              | EFB       | `checklists.fmd`  |
 
 The package also reads and writes its own JSON file, with the extension `.ncl`, which stores every property of the model.
 

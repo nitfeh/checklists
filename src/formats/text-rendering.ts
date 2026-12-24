@@ -1,14 +1,19 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
-import type { ExportLoss, LineLocation } from '@/export-losses.js';
+import {
+  type ExportLoss,
+  type LineLocation,
+  LossCode,
+} from '@/export-losses.js';
 import { findMetadataLosses, fitCharacters } from '@/formats/format-fitting.js';
 import { findGroupInTitle } from '@/formats/text-group-title.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
 import type { ChecklistFormat } from '@/schemas/checklist-format.js';
-import type {
-  ChecklistCategory,
-  ChecklistGroup,
-} from '@/schemas/checklist-group.js';
-import { type ChecklistItem, maxIndent } from '@/schemas/checklist-item.js';
+import { Category, type ChecklistGroup } from '@/schemas/checklist-group.js';
+import {
+  type ChecklistItem,
+  ItemType,
+  maxIndent,
+} from '@/schemas/checklist-item.js';
 import { wrapLine } from '@/text-fitting.js';
 
 /** What one level of indent is written as. */
@@ -18,7 +23,7 @@ const INDENT_SPACES = 2;
 export interface RenderedChecklist {
   groupIndex: number;
   checklistIndex: number;
-  category: ChecklistCategory;
+  category: Category;
   title: string;
   lines: string[];
 }
@@ -48,7 +53,7 @@ export function renderChecklists(
 
   file.groups.forEach((group, groupIndex) => {
     if (group.checklists.length === 0) {
-      losses.push({ code: 'emptyGroupLeftOut', groupIndex });
+      losses.push({ code: LossCode.EmptyGroupLeftOut, groupIndex });
       return;
     }
     const titles = joinGroupTitle(group, groupIndex, losses);
@@ -71,7 +76,7 @@ export function renderChecklists(
       const titleRoom = measureRoom(0);
       if (titleRoom !== undefined && title.length > titleRoom) {
         titleLosses.push({
-          code: 'titleOverWidth',
+          code: LossCode.TitleOverWidth,
           ...location,
           length: title.length,
           width: titleRoom,
@@ -94,7 +99,7 @@ export function renderChecklists(
       });
 
       if (lines.length === 0 && !format.carriesEmptyChecklists) {
-        losses.push({ code: 'emptyChecklistLeftOut', ...location });
+        losses.push({ code: LossCode.EmptyChecklistLeftOut, ...location });
         return;
       }
       losses.push(...titleLosses, ...itemLosses);
@@ -132,7 +137,10 @@ function joinGroupTitle(
   const leftOut: number[] = [];
   const uncategorized: number[] = [];
   const titles = checklists.map(({ title }, index) => {
-    if (category === 'normal' || findCategoryInTitle(title) === category) {
+    if (
+      category === Category.Normal ||
+      findCategoryInTitle(title) === category
+    ) {
       leftOut.push(index);
       return title;
     }
@@ -145,21 +153,21 @@ function joinGroupTitle(
   });
   if (leftOut.length > 0) {
     losses.push({
-      code: 'groupTitleLeftOut',
+      code: LossCode.GroupTitleLeftOut,
       groupIndex,
       checklistIndexes: leftOut,
     });
   }
   if (joined.length > 0) {
     losses.push({
-      code: 'groupTitleJoined',
+      code: LossCode.GroupTitleJoined,
       groupIndex,
       checklistIndexes: joined,
     });
   }
   if (uncategorized.length > 0) {
     losses.push({
-      code: 'categoryLeftOut',
+      code: LossCode.CategoryLeftOut,
       groupIndex,
       category,
       checklistIndexes: uncategorized,
@@ -176,30 +184,33 @@ function renderItem(
   measureRoom: (lineNumber: number) => number | undefined,
   losses: ExportLoss[],
 ): string[] {
-  if (item.type === 'blank') {
-    if (format.itemTypes.includes('blank')) {
+  if (item.type === ItemType.Blank) {
+    if (format.itemTypes.includes(ItemType.Blank)) {
       return [''];
     }
-    losses.push({ code: 'blankLeftOut', ...location });
+    losses.push({ code: LossCode.BlankLeftOut, ...location });
     return [];
   }
 
   if (!format.itemTypes.includes(item.type)) {
     losses.push({
-      code: item.type === 'text' ? 'itemTypeLeftOut' : 'itemTypeSpelledOut',
+      code:
+        item.type === ItemType.Text
+          ? LossCode.ItemTypeLeftOut
+          : LossCode.ItemTypeSpelledOut,
       ...location,
       type: item.type,
     });
   }
-  if (item.type === 'challenge' && item.memory) {
-    losses.push({ code: 'memoryLeftOut', ...location });
+  if (item.type === ItemType.Challenge && item.memory) {
+    losses.push({ code: LossCode.MemoryLeftOut, ...location });
   }
   if (item.centered) {
-    losses.push({ code: 'centeringLeftOut', ...location });
+    losses.push({ code: LossCode.CenteringLeftOut, ...location });
   }
   if (item.indent !== undefined) {
     losses.push({
-      code: 'indentSpelledOut',
+      code: LossCode.IndentSpelledOut,
       ...location,
       indent: item.indent,
     });
@@ -219,25 +230,31 @@ function renderItem(
   let lines = breakLines(measureRoom(lineNumber));
   lines = breakLines(measureRoom(lineNumber + lines.length - 1));
   if (lines.length > 1) {
-    losses.push({ code: 'lineWrapped', ...location, lineCount: lines.length });
+    losses.push({
+      code: LossCode.LineWrapped,
+      ...location,
+      lineCount: lines.length,
+    });
   }
   return lines;
 }
 
 /** An item's text with its type spelled out, then a challenge's response if it has one. */
-function spellItem(item: Exclude<ChecklistItem, { type: 'blank' }>): string[] {
+function spellItem(
+  item: Exclude<ChecklistItem, { type: ItemType.Blank }>,
+): string[] {
   switch (item.type) {
-    case 'challenge':
+    case ItemType.Challenge:
       return item.response === undefined
         ? [item.challenge]
         : [item.challenge, item.response];
-    case 'title':
+    case ItemType.Title:
       return [`* ${item.text} *`];
-    case 'text':
+    case ItemType.Text:
       return [item.text];
-    case 'note':
-    case 'caution':
-    case 'warning':
+    case ItemType.Note:
+    case ItemType.Caution:
+    case ItemType.Warning:
       return [`${item.type.toUpperCase()}: ${item.text}`];
   }
 }

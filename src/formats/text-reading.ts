@@ -1,8 +1,13 @@
+import { Severity } from '@/checklist-problems.js';
 import { type KeywordType, splitKeyword } from '@/checklist-words.js';
 import { findGroupInTitle } from '@/formats/text-group-title.js';
-import type { ChecklistReadProblem } from '@/read-problems.js';
+import { type ChecklistReadProblem, ReadCode } from '@/read-problems.js';
 import type { ChecklistGroup } from '@/schemas/checklist-group.js';
-import { type ChecklistItem, maxIndent } from '@/schemas/checklist-item.js';
+import {
+  type ChecklistItem,
+  ItemType,
+  maxIndent,
+} from '@/schemas/checklist-item.js';
 import type { Checklist } from '@/schemas/checklist.js';
 import type { ReadOptions } from '@/schemas/format-options.js';
 
@@ -93,21 +98,29 @@ export function readItem(
 ): ChecklistItem {
   const content = shown.trim();
   if (content === '') {
-    return { type: 'blank' };
+    return { type: ItemType.Blank };
   }
   const margin = shown.slice(0, shown.length - shown.trimStart().length);
   const indentWidth = margin.length + margin.split('\t').length - 1;
   const level = Math.floor(indentWidth / 2);
   if (level > maxIndent) {
-    problems.push({ code: 'indentTooDeep', severity: 'warning', line });
+    problems.push({
+      code: ReadCode.IndentTooDeep,
+      severity: Severity.Warning,
+      line,
+    });
   } else if (indentWidth % 2 === 1) {
-    problems.push({ code: 'unevenIndent', severity: 'warning', line });
+    problems.push({
+      code: ReadCode.UnevenIndent,
+      severity: Severity.Warning,
+      line,
+    });
   }
   const layout = level > 0 ? { indent: Math.min(level, maxIndent) } : {};
 
   const title = TITLE.exec(content)?.[1];
   if (title !== undefined) {
-    return { type: 'title', text: title, ...layout };
+    return { type: ItemType.Title, text: title, ...layout };
   }
   const keyword = splitKeyword(content);
   if (keyword && keyword.text !== '') {
@@ -115,8 +128,8 @@ export function readItem(
   }
   const [, challenge, response] = RESPONSE.exec(content) ?? [];
   return challenge !== undefined && response !== undefined
-    ? { type: 'challenge', challenge, response, ...layout }
-    : { type: 'challenge', challenge: content, ...layout };
+    ? { type: ItemType.Challenge, challenge, response, ...layout }
+    : { type: ItemType.Challenge, challenge: content, ...layout };
 }
 
 /** Puts checklists that stand in one list into groups, in the order they are in. A category that comes back after another starts a new group. */
@@ -141,14 +154,14 @@ export function groupChecklists(
 /** Reads each line of a note as an item. "CAUTION:" or "WARNING:" holds for the lines below it too, down to an empty line or another keyword, so no part of one is read as a mere note. */
 export function readNoteBody(body: string): ChecklistItem[] {
   const items: ChecklistItem[] = [];
-  let type: KeywordType = 'note';
+  let type: KeywordType = ItemType.Note;
   /** A keyword alone on its line, which belongs to the text below it, and the item it is when there is none. */
   let alone: { type: KeywordType; item: ChecklistItem } | undefined;
 
   for (const line of body.split(LINE_BREAK)) {
     const shown = line.trim();
     if (shown === '') {
-      type = 'note';
+      type = ItemType.Note;
       continue;
     }
     const keyword = splitKeyword(shown);

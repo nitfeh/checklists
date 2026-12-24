@@ -7,11 +7,18 @@ import { hasGarminAceSignature } from '@/formats/garmin-ace.js';
 import { isGrtListLine } from '@/formats/grt.js';
 import { hasGzipSignature } from '@/formats/gzip.js';
 import { decodeLines } from '@/formats/text-reading.js';
-import type { ChecklistFormatId } from '@/schemas/checklist-format.js';
+import { Format } from '@/schemas/checklist-format.js';
 
-/** A format a file is read from: another tool's, this package's own checklist file (`checklistFile`, its JSON), or checklist text (`checklistText`). */
-export type DetectedFormat =
-  ChecklistFormatId | 'checklistFile' | 'checklistText';
+/** This package's own formats. */
+export enum OwnFormat {
+  /** A checklist file's JSON. */
+  ChecklistFile = 'checklistFile',
+  /** Checklist text. */
+  ChecklistText = 'checklistText',
+}
+
+/** A format a file is read from: another tool's, or one of this package's own. */
+export type DetectedFormat = Format | OwnFormat;
 
 /**
  * Finds a file's format from its bytes, then from its name. Undefined when neither tells. Never rejects.
@@ -25,10 +32,10 @@ export async function detectFormat(
 ): Promise<DetectedFormat | undefined> {
   const extension = findExtension(fileName);
   if (hasGarminAceSignature(bytes)) {
-    return 'garminAce';
+    return Format.GarminAce;
   }
   if (hasGzipSignature(bytes)) {
-    return 'garminPilot';
+    return Format.GarminPilot;
   }
 
   const { lines } = decodeLines(bytes);
@@ -36,25 +43,25 @@ export async function detectFormat(
     (line) => line.trim() !== '' && !line.startsWith('#'),
   );
   if (firstEntry !== undefined && isChklstEntry(firstEntry)) {
-    return extension === '.afd' ? 'afs' : 'dynonSkyview';
+    return extension === '.afd' ? Format.Afs : Format.DynonSkyview;
   }
   const firstLine = lines.find((line) => line.trim() !== '');
   if (firstLine !== undefined && isGrtListLine(firstLine)) {
-    return 'grt';
+    return Format.Grt;
   }
 
   const text = decodeUtf8(bytes);
   if (text !== undefined && isChecklistFileJson(text)) {
-    return 'checklistFile';
+    return OwnFormat.ChecklistFile;
   }
   if (text !== undefined && isChecklistText(text)) {
-    return 'checklistText';
+    return OwnFormat.ChecklistText;
   }
   if (await isForeflightFile(bytes)) {
-    return 'foreflight';
+    return Format.Foreflight;
   }
   if (extension === nclExtension) {
-    return 'checklistFile';
+    return OwnFormat.ChecklistFile;
   }
   return extension === undefined
     ? undefined
@@ -69,8 +76,8 @@ function findExtension(fileName: string | undefined): string | undefined {
 }
 
 /** Each extension that only one format has, in lower case. */
-function formatsByExtension(): Map<string, ChecklistFormatId> {
-  const formats = new Map<string, ChecklistFormatId>();
+function formatsByExtension(): Map<string, Format> {
+  const formats = new Map<string, Format>();
   const shared = new Set<string>();
   for (const { id, extension } of listFormats()) {
     const key = extension.toLowerCase();

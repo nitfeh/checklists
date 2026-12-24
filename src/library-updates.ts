@@ -1,4 +1,5 @@
 import {
+  ChangeKind,
   type ChecklistComparison,
   type ItemChange,
   areItemListsEqual,
@@ -16,9 +17,15 @@ export interface ChecklistLocation {
   checklistIndex: number;
 }
 
+/** What two sides changed, each its own way. */
+export enum ClashKind {
+  Title = 'title',
+  Items = 'items',
+}
+
 /** Both sides changed a checklist's title, each its own way. `kept` stays; `offered` is the other side's. */
 export interface TitleClash {
-  kind: 'title';
+  kind: ClashKind.Title;
   asTaken: string;
   kept: string;
   offered: string;
@@ -26,7 +33,7 @@ export interface TitleClash {
 
 /** Both sides changed the same lines, each its own way. `kept` stays, from `index` in the merged items; `offered` is the other side's. */
 export interface ItemsClash {
-  kind: 'items';
+  kind: ClashKind.Items;
   index: number;
   asTaken: ChecklistItem[];
   kept: ChecklistItem[];
@@ -56,7 +63,7 @@ export function mergeChecklists(
     title = offered.title;
   } else if (offered.title !== asTaken.title && offered.title !== kept.title) {
     clashes.push({
-      kind: 'title',
+      kind: ClashKind.Title,
       asTaken: asTaken.title,
       kept: kept.title,
       offered: offered.title,
@@ -92,7 +99,7 @@ export function mergeChecklists(
       items.push(...keptRun);
     } else {
       clashes.push({
-        kind: 'items',
+        kind: ClashKind.Items,
         index: items.length,
         asTaken: takenRun,
         kept: keptRun,
@@ -112,13 +119,21 @@ export function mergeChecklists(
   return { title, items, clashes };
 }
 
-/** Where a checklist stands against the entry it was taken from. */
-export type LibraryStatusCode =
-  | 'inStep'
-  | 'changedInPlace'
-  | 'newerVersion'
-  | 'entryGone'
-  | 'libraryNotGiven';
+/** Where a checklist stands against the entry it was taken from, or how carrying a change between the two ended. */
+export enum LibraryStatus {
+  InStep = 'inStep',
+  EntryGone = 'entryGone',
+  LibraryNotGiven = 'libraryNotGiven',
+  ChangedInPlace = 'changedInPlace',
+  NewerVersion = 'newerVersion',
+  NoOrigin = 'noOrigin',
+  Updated = 'updated',
+  Promoted = 'promoted',
+  Attached = 'attached',
+  LibraryHasNoId = 'libraryHasNoId',
+  EntryNotFound = 'entryNotFound',
+  NoChecklist = 'noChecklist',
+}
 
 /** What taking an entry's update would do to a checklist. */
 export interface OfferedUpdate {
@@ -137,12 +152,15 @@ interface LibraryStatusBase extends ChecklistLocation {
 
 /** A checklist whose entry has nothing new, or can't be found. */
 export interface ChecklistWithNoUpdate extends LibraryStatusBase {
-  status: 'inStep' | 'entryGone' | 'libraryNotGiven';
+  status:
+    | LibraryStatus.InStep
+    | LibraryStatus.EntryGone
+    | LibraryStatus.LibraryNotGiven;
 }
 
 /** A checklist whose entry changed since it was taken: in place, with the same version, or with another version. */
 export interface ChecklistWithUpdate extends LibraryStatusBase {
-  status: 'changedInPlace' | 'newerVersion';
+  status: LibraryStatus.ChangedInPlace | LibraryStatus.NewerVersion;
   update: OfferedUpdate;
 }
 
@@ -170,14 +188,14 @@ export function findLibraryStatus(
         localChanges: compareChecklists(origin, checklist),
       };
       const found = findEntry(origin, libraries);
-      if (found.status !== 'found') {
+      if (found.status !== undefined) {
         statuses.push({ ...base, status: found.status });
         return;
       }
 
       const { entry } = found;
       const status = findUpdateStatus(origin, entry);
-      if (status === 'inStep') {
+      if (status === LibraryStatus.InStep) {
         statuses.push({ ...base, status });
         return;
       }
@@ -198,18 +216,21 @@ export function findLibraryStatus(
 
 /** No checklist with an origin at the location given. */
 export interface NoOrigin {
-  status: 'noOrigin';
+  status: LibraryStatus.NoOrigin;
 }
 
 /** A checklist's entry has nothing new, or can't be found. The file is returned as it was. */
 export interface NoUpdateTaken {
-  status: 'inStep' | 'entryGone' | 'libraryNotGiven';
+  status:
+    | LibraryStatus.InStep
+    | LibraryStatus.EntryGone
+    | LibraryStatus.LibraryNotGiven;
   file: ChecklistFile;
 }
 
 /** A file with an entry's update carried into one checklist. */
 export interface UpdateTaken {
-  status: 'updated';
+  status: LibraryStatus.Updated;
   file: ChecklistFile;
   clashes: ChecklistClash[];
 }
@@ -227,20 +248,20 @@ export function takeLibraryUpdate(
   const checklist = findChecklist(file, location);
   const origin = checklist?.origin;
   if (checklist === undefined || origin === undefined) {
-    return { status: 'noOrigin' };
+    return { status: LibraryStatus.NoOrigin };
   }
   const found = findEntry(origin, libraries);
-  if (found.status !== 'found') {
+  if (found.status !== undefined) {
     return { status: found.status, file };
   }
   const { entry, libraryId } = found;
-  if (findUpdateStatus(origin, entry) === 'inStep') {
-    return { status: 'inStep', file };
+  if (findUpdateStatus(origin, entry) === LibraryStatus.InStep) {
+    return { status: LibraryStatus.InStep, file };
   }
 
   const { title, items, clashes } = mergeChecklists(origin, checklist, entry);
   return {
-    status: 'updated',
+    status: LibraryStatus.Updated,
     file: replaceChecklist(file, location, {
       ...checklist,
       title,
@@ -253,7 +274,7 @@ export function takeLibraryUpdate(
 
 /** A checklist's local changes carried into its entry. */
 export interface ChecklistPromoted {
-  status: 'promoted';
+  status: LibraryStatus.Promoted;
   /** The library with the entry changed. */
   library: ChecklistFile;
   /** The file with the checklist's origin moved to the entry as it is now. */
@@ -264,7 +285,7 @@ export interface ChecklistPromoted {
 
 /** A checklist whose entry can't be found. Nothing is changed. */
 export interface NotPromoted {
-  status: 'entryGone' | 'libraryNotGiven';
+  status: LibraryStatus.EntryGone | LibraryStatus.LibraryNotGiven;
 }
 
 export type PromoteToLibraryResult = ChecklistPromoted | NotPromoted | NoOrigin;
@@ -281,10 +302,10 @@ export function promoteToLibrary(
   const checklist = findChecklist(file, location);
   const origin = checklist?.origin;
   if (checklist === undefined || origin === undefined) {
-    return { status: 'noOrigin' };
+    return { status: LibraryStatus.NoOrigin };
   }
   const found = findEntry(origin, libraries);
-  if (found.status !== 'found') {
+  if (found.status !== undefined) {
     return { status: found.status };
   }
 
@@ -298,7 +319,7 @@ export function promoteToLibrary(
   };
   const taken = mergeChecklists(origin, checklist, entry);
   return {
-    status: 'promoted',
+    status: LibraryStatus.Promoted,
     library: replaceChecklist(library, found, changedEntry),
     file: replaceChecklist(file, location, {
       ...checklist,
@@ -312,23 +333,23 @@ export function promoteToLibrary(
 
 /** A checklist tied to an entry. */
 export interface ChecklistAttached {
-  status: 'attached';
+  status: LibraryStatus.Attached;
   file: ChecklistFile;
 }
 
 /** A library with no id, which an origin can't point at. */
 export interface LibraryHasNoId {
-  status: 'libraryHasNoId';
+  status: LibraryStatus.LibraryHasNoId;
 }
 
 /** No entry with the id given in the library. */
 export interface EntryNotFound {
-  status: 'entryNotFound';
+  status: LibraryStatus.EntryNotFound;
 }
 
 /** No checklist at the location given. */
 export interface NoChecklist {
-  status: 'noChecklist';
+  status: LibraryStatus.NoChecklist;
 }
 
 export type AttachToLibraryResult =
@@ -345,17 +366,17 @@ export function attachToLibrary(
 ): AttachToLibraryResult {
   const checklist = findChecklist(file, location);
   if (checklist === undefined) {
-    return { status: 'noChecklist' };
+    return { status: LibraryStatus.NoChecklist };
   }
   if (library.id === undefined) {
-    return { status: 'libraryHasNoId' };
+    return { status: LibraryStatus.LibraryHasNoId };
   }
   const found = findEntryInLibrary(library, entryId);
   if (found === undefined) {
-    return { status: 'entryNotFound' };
+    return { status: LibraryStatus.EntryNotFound };
   }
   return {
-    status: 'attached',
+    status: LibraryStatus.Attached,
     file: replaceChecklist(file, location, {
       ...checklist,
       origin: createOrigin(library.id, found.entry),
@@ -368,14 +389,14 @@ type Entry = Checklist & { id: string; version: number };
 
 type FoundEntry =
   | {
-      status: 'found';
+      status?: undefined;
       library: ChecklistFile;
       libraryId: string;
       entry: Entry;
       groupIndex: number;
       checklistIndex: number;
     }
-  | { status: 'entryGone' | 'libraryNotGiven' };
+  | { status: LibraryStatus.EntryGone | LibraryStatus.LibraryNotGiven };
 
 function findEntry(
   origin: ChecklistOrigin,
@@ -383,12 +404,12 @@ function findEntry(
 ): FoundEntry {
   const library = libraries.find(({ id }) => id === origin.libraryId);
   if (library === undefined) {
-    return { status: 'libraryNotGiven' };
+    return { status: LibraryStatus.LibraryNotGiven };
   }
   const found = findEntryInLibrary(library, origin.entryId);
   return found === undefined
-    ? { status: 'entryGone' }
-    : { status: 'found', library, libraryId: origin.libraryId, ...found };
+    ? { status: LibraryStatus.EntryGone }
+    : { library, libraryId: origin.libraryId, ...found };
 }
 
 function findEntryInLibrary(
@@ -413,14 +434,17 @@ function findEntryInLibrary(
 function findUpdateStatus(
   origin: ChecklistOrigin,
   entry: Entry,
-): 'inStep' | 'changedInPlace' | 'newerVersion' {
+):
+  | LibraryStatus.InStep
+  | LibraryStatus.ChangedInPlace
+  | LibraryStatus.NewerVersion {
   if (entry.version !== origin.version) {
-    return 'newerVersion';
+    return LibraryStatus.NewerVersion;
   }
   return entry.title === origin.title &&
     areItemListsEqual(entry.items, origin.items)
-    ? 'inStep'
-    : 'changedInPlace';
+    ? LibraryStatus.InStep
+    : LibraryStatus.ChangedInPlace;
 }
 
 function createOrigin(libraryId: string, entry: Entry): ChecklistOrigin {
@@ -464,7 +488,7 @@ function replaceChecklist(
 function mapKept(changes: readonly ItemChange[]): Map<number, number> {
   const kept = new Map<number, number>();
   for (const change of changes) {
-    if (change.kind === 'kept') {
+    if (change.kind === ChangeKind.Kept) {
       kept.set(change.beforeIndex, change.afterIndex);
     }
   }

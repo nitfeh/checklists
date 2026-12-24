@@ -1,8 +1,5 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
-import {
-  type ChecklistProblemSeverity,
-  hasChecklistErrors,
-} from '@/checklist-problems.js';
+import { Severity, hasChecklistErrors } from '@/checklist-problems.js';
 import {
   type KeywordType,
   findCategoryInTag,
@@ -10,53 +7,57 @@ import {
   metadataWords,
   splitKeyword,
 } from '@/checklist-words.js';
-import type {
-  IdLeftOutLoss,
-  MemoryLeftOutLoss,
-  OriginLeftOutLoss,
+import {
+  type IdLeftOutLoss,
+  LossCode,
+  type MemoryLeftOutLoss,
+  type OriginLeftOutLoss,
 } from '@/export-losses.js';
 import {
   type ChecklistFile,
   type ChecklistMetadata,
   checklistFormatVersion,
 } from '@/schemas/checklist-file.js';
-import type { ChecklistGroup } from '@/schemas/checklist-group.js';
-import { type ChecklistItem, maxIndent } from '@/schemas/checklist-item.js';
+import { Category, type ChecklistGroup } from '@/schemas/checklist-group.js';
+import {
+  type ChecklistItem,
+  ItemType,
+  maxIndent,
+} from '@/schemas/checklist-item.js';
 import {
   type ChecklistTextOptions,
   defaultMemoryMarker,
 } from '@/schemas/checklist-text-options.js';
 import type { Checklist } from '@/schemas/checklist.js';
 
-/**
- * Why a line of checklist text could not be read as written.
- * - `unknownMetadataKey`: a `Key: value` line before the first heading whose key is not one of `Name`, `Aircraft`, `Registration`, `Description`, `Manufacturer` and `Copyright`, or its Arabic.
- * - `duplicateMetadataKey`: a metadata key given a second time. The first value is kept.
- * - `missingText`: a heading, a metadata key or an item with nothing after its marker.
- * - `unknownCategory`: a `{…}` at the end of a group's title that names no category. The group keeps the category its title names.
- * - `checklistOutsideGroup`: a `##` heading before any `#` heading.
- * - `itemOutsideChecklist`: a line that is neither metadata nor a heading, before any `##` heading of its group.
- * - `headingTooDeep`: a heading of four or more `#`.
- * - `centeredHeading`: a `#` or `##` heading between `->` and `<-`.
- * - `indentTooDeep`: an item indented more than `maxIndent` levels.
- * - `unevenIndent`: an odd number of leading spaces, read as the level below. The only warning: its line is still read.
- */
-export type ChecklistTextProblemCode =
-  | 'unknownMetadataKey'
-  | 'duplicateMetadataKey'
-  | 'missingText'
-  | 'unknownCategory'
-  | 'checklistOutsideGroup'
-  | 'itemOutsideChecklist'
-  | 'headingTooDeep'
-  | 'centeredHeading'
-  | 'indentTooDeep'
-  | 'unevenIndent';
+/** Why a line of checklist text could not be read as written. */
+export enum TextCode {
+  /** A `Key: value` line before the first heading whose key is not one of `Name`, `Aircraft`, `Registration`, `Description`, `Manufacturer` and `Copyright`, or its Arabic. */
+  UnknownMetadataKey = 'unknownMetadataKey',
+  /** A metadata key given a second time. The first value is kept. */
+  DuplicateMetadataKey = 'duplicateMetadataKey',
+  /** A heading, a metadata key or an item with nothing after its marker. */
+  MissingText = 'missingText',
+  /** A `{…}` at the end of a group's title that names no category. The group keeps the category its title names. */
+  UnknownCategory = 'unknownCategory',
+  /** A `##` heading before any `#` heading. */
+  ChecklistOutsideGroup = 'checklistOutsideGroup',
+  /** A line that is neither metadata nor a heading, before any `##` heading of its group. */
+  ItemOutsideChecklist = 'itemOutsideChecklist',
+  /** A heading of four or more `#`. */
+  HeadingTooDeep = 'headingTooDeep',
+  /** A `#` or `##` heading between `->` and `<-`. */
+  CenteredHeading = 'centeredHeading',
+  /** An item indented more than `maxIndent` levels. */
+  IndentTooDeep = 'indentTooDeep',
+  /** An odd number of leading spaces, read as the level below. The only warning: its line is still read. */
+  UnevenIndent = 'unevenIndent',
+}
 
 /** A problem with one line of checklist text. `line` and `column` count from 1. */
 export interface ChecklistTextProblem {
-  code: ChecklistTextProblemCode;
-  severity: ChecklistProblemSeverity;
+  code: TextCode;
+  severity: Severity;
   line: number;
   column: number;
 }
@@ -115,9 +116,9 @@ export function parseChecklistText(
     const margin = raw.slice(0, raw.length - raw.trimStart().length);
     const column = margin.length + 1;
     const report = (
-      code: ChecklistTextProblemCode,
+      code: TextCode,
       at = column,
-      severity: ChecklistProblemSeverity = 'error',
+      severity: Severity = Severity.Error,
     ) => {
       problems.push({ code, severity, line: index + 1, column: at });
     };
@@ -136,11 +137,11 @@ export function parseChecklistText(
           groups.push(group);
         }
       } else if (!group) {
-        report('checklistOutsideGroup');
+        report(TextCode.ChecklistOutsideGroup);
       } else {
         const title = cleanText(rest);
         if (title === '') {
-          report('missingText');
+          report(TextCode.MissingText);
         } else {
           checklist = { title, items: [] };
           group.checklists.push(checklist);
@@ -154,7 +155,7 @@ export function parseChecklistText(
       continue;
     }
     if (!checklist) {
-      report('itemOutsideChecklist');
+      report(TextCode.ItemOutsideChecklist);
       continue;
     }
 
@@ -164,22 +165,23 @@ export function parseChecklistText(
     }
     const indentWidth = margin.length + margin.split('\t').length - 1;
     const indent = Math.floor(indentWidth / 2);
-    const isIndentable = item.type !== 'blank' && item.centered === undefined;
+    const isIndentable =
+      item.type !== ItemType.Blank && item.centered === undefined;
     if (isIndentable && indent > maxIndent) {
-      report('indentTooDeep', 1);
+      report(TextCode.IndentTooDeep, 1);
       continue;
     }
     if (isIndentable && indentWidth % 2 === 1) {
-      report('unevenIndent', 1, 'warning');
+      report(TextCode.UnevenIndent, 1, Severity.Warning);
     }
     if (checklist.items.length > 0) {
       for (let blank = 0; blank < pendingBlanks; blank += 1) {
-        checklist.items.push({ type: 'blank' });
+        checklist.items.push({ type: ItemType.Blank });
       }
     }
     pendingBlanks = 0;
     checklist.items.push(
-      item.type !== 'blank' && item.centered === undefined && indent > 0
+      item.type !== ItemType.Blank && item.centered === undefined && indent > 0
         ? { ...item, indent }
         : item,
     );
@@ -192,7 +194,7 @@ export function parseChecklistText(
   };
 }
 
-type Report = (code: ChecklistTextProblemCode, at?: number) => void;
+type Report = (code: TextCode, at?: number) => void;
 
 function readGroup(
   rest: string,
@@ -202,16 +204,16 @@ function readGroup(
   const tag = CATEGORY_TAG.exec(rest);
   const title = cleanText(tag ? rest.slice(0, tag.index) : rest);
   if (title === '') {
-    report('missingText');
+    report(TextCode.MissingText);
     return undefined;
   }
-  const titleCategory = findCategoryInTitle(title) ?? 'normal';
+  const titleCategory = findCategoryInTitle(title) ?? Category.Normal;
   if (!tag) {
     return { title, category: titleCategory, checklists: [] };
   }
   const category = findCategoryInTag(tag[1] ?? '');
   if (!category) {
-    report('unknownCategory', restColumn + rest.lastIndexOf('{'));
+    report(TextCode.UnknownCategory, restColumn + rest.lastIndexOf('{'));
   }
   return {
     title,
@@ -227,17 +229,17 @@ function readMetadataLine(
 ): void {
   const match = METADATA.exec(content);
   if (!match) {
-    report('itemOutsideChecklist');
+    report(TextCode.ItemOutsideChecklist);
     return;
   }
   const field = findMetadataField(match[1] ?? '');
   const value = cleanText(match[2] ?? '');
   if (!field) {
-    report('unknownMetadataKey');
+    report(TextCode.UnknownMetadataKey);
   } else if (value === '') {
-    report('missingText');
+    report(TextCode.MissingText);
   } else if (metadata[field] !== undefined) {
-    report('duplicateMetadataKey');
+    report(TextCode.DuplicateMetadataKey);
   } else {
     metadata[field] = value;
   }
@@ -258,11 +260,11 @@ function readItem(
   const layout = isCentered ? { centered: true as const } : {};
 
   if (body === '') {
-    report('missingText');
+    report(TextCode.MissingText);
     return undefined;
   }
   if (BLANK_MARK.test(body)) {
-    return { type: 'blank' };
+    return { type: ItemType.Blank };
   }
   const afterMarker = findAfterMarker(body, memoryMarker);
   if (afterMarker !== undefined) {
@@ -275,12 +277,12 @@ function readItem(
   }
 
   const readText = (
-    type: 'title' | 'text' | KeywordType,
+    type: ItemType.Title | ItemType.Text | KeywordType,
     rawText: string,
   ): ChecklistItem | undefined => {
     const text = cleanText(rawText);
     if (text === '') {
-      report('missingText', bodyColumn);
+      report(TextCode.MissingText, bodyColumn);
       return undefined;
     }
     return { type, text, ...layout };
@@ -290,13 +292,16 @@ function readItem(
   if (heading) {
     const level = (heading[1] ?? '').length;
     if (level !== 3) {
-      report(level < 3 ? 'centeredHeading' : 'headingTooDeep', bodyColumn);
+      report(
+        level < 3 ? TextCode.CenteredHeading : TextCode.HeadingTooDeep,
+        bodyColumn,
+      );
       return undefined;
     }
-    return readText('title', heading[2] ?? '');
+    return readText(ItemType.Title, heading[2] ?? '');
   }
   if (body.startsWith('>')) {
-    return readText('text', body.slice(1));
+    return readText(ItemType.Text, body.slice(1));
   }
   const keyword = splitKeyword(body);
   if (keyword) {
@@ -316,11 +321,11 @@ function readChallenge(
   const challenge = cleanText(rawChallenge);
   const response = cleanText(rawResponse ?? '');
   if (challenge === '') {
-    report('missingText', bodyColumn);
+    report(TextCode.MissingText, bodyColumn);
     return undefined;
   }
   return {
-    type: 'challenge',
+    type: ItemType.Challenge,
     challenge,
     ...(response === '' ? {} : { response }),
     ...flags,
@@ -399,7 +404,7 @@ export function formatChecklistText(
   const memoryMarker = options.memoryMarker ?? defaultMemoryMarker;
   const losses: ChecklistTextLoss[] = [];
   if (file.id !== undefined) {
-    losses.push({ code: 'idLeftOut' });
+    losses.push({ code: LossCode.IdLeftOut });
   }
   const lines: string[] = [];
   for (const field of Object.keys(
@@ -425,16 +430,20 @@ export function formatChecklistText(
         ...formatItems(checklist.items, memoryMarker),
       );
       if (checklist.id !== undefined) {
-        losses.push({ code: 'idLeftOut', groupIndex, checklistIndex });
+        losses.push({ code: LossCode.IdLeftOut, groupIndex, checklistIndex });
       }
       if (checklist.origin !== undefined) {
-        losses.push({ code: 'originLeftOut', groupIndex, checklistIndex });
+        losses.push({
+          code: LossCode.OriginLeftOut,
+          groupIndex,
+          checklistIndex,
+        });
       }
       if (memoryMarker === '') {
         checklist.items.forEach((item, itemIndex) => {
-          if (item.type === 'challenge' && item.memory) {
+          if (item.type === ItemType.Challenge && item.memory) {
             losses.push({
-              code: 'memoryLeftOut',
+              code: LossCode.MemoryLeftOut,
               groupIndex,
               checklistIndex,
               itemIndex,
@@ -457,7 +466,7 @@ function formatGroupTitle({ title, category }: ChecklistGroup): string {
     const brace = written.lastIndexOf('{');
     written = `${written.slice(0, brace)}\\${written.slice(brace)}`;
   }
-  return (findCategoryInTitle(title) ?? 'normal') === category
+  return (findCategoryInTitle(title) ?? Category.Normal) === category
     ? written
     : `${written} {${category}}`;
 }
@@ -470,7 +479,7 @@ function formatItems(
     0,
     ...items
       .flatMap((item) =>
-        item.type === 'challenge' &&
+        item.type === ItemType.Challenge &&
         item.response !== undefined &&
         item.centered === undefined
           ? [formatItemStart(item, memoryMarker).length]
@@ -480,11 +489,11 @@ function formatItems(
   );
 
   return items.map((item, index) => {
-    if (item.type === 'blank') {
+    if (item.type === ItemType.Blank) {
       return index > 0 && index < items.length - 1 ? '' : '---';
     }
     const start = formatItemStart(item, memoryMarker);
-    if (item.type !== 'challenge' || item.response === undefined) {
+    if (item.type !== ItemType.Challenge || item.response === undefined) {
       return item.centered ? `-> ${start} <-` : start;
     }
     const response = escapeText(item.response);
@@ -501,23 +510,23 @@ function formatItems(
 
 /** An item's line up to its leader: its indent, its marker and its text or challenge. */
 function formatItemStart(
-  item: Exclude<ChecklistItem, { type: 'blank' }>,
+  item: Exclude<ChecklistItem, { type: ItemType.Blank }>,
   memoryMarker: string,
 ): string {
   const indent = '  '.repeat(item.indent ?? 0);
   switch (item.type) {
-    case 'challenge': {
+    case ItemType.Challenge: {
       const marker =
         item.memory && memoryMarker !== '' ? `${memoryMarker} ` : '';
       return `${indent}${marker}${escapeChallenge(item.challenge, memoryMarker)}`;
     }
-    case 'title':
+    case ItemType.Title:
       return `${indent}### ${escapeText(item.text)}`;
-    case 'text':
+    case ItemType.Text:
       return `${indent}> ${escapeText(item.text)}`;
-    case 'note':
-    case 'caution':
-    case 'warning':
+    case ItemType.Note:
+    case ItemType.Caution:
+    case ItemType.Warning:
       return `${indent}${item.type.toUpperCase()}: ${escapeText(item.text)}`;
   }
 }

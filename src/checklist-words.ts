@@ -1,7 +1,7 @@
-import type { GarminPilotSection } from '@/export-losses.js';
+import { Section } from '@/export-losses.js';
 import type { ChecklistMetadata } from '@/schemas/checklist-file.js';
-import type { ChecklistCategory } from '@/schemas/checklist-group.js';
-import type { ChecklistItemType } from '@/schemas/checklist-item.js';
+import { Category } from '@/schemas/checklist-group.js';
+import { ItemType } from '@/schemas/checklist-item.js';
 import { foldText } from '@/text-folding.js';
 
 /** The forms a word is read in. */
@@ -11,15 +11,12 @@ interface WordForms {
 }
 
 /** An item type spelled out in front of its text. */
-export type KeywordType = Extract<
-  ChecklistItemType,
-  'note' | 'caution' | 'warning'
->;
+export type KeywordType = ItemType.Note | ItemType.Caution | ItemType.Warning;
 
 export const keywordWords: Record<KeywordType, WordForms> = {
-  note: { en: ['NOTE'], ar: ['ملاحظة'] },
-  caution: { en: ['CAUTION'], ar: ['تنبيه'] },
-  warning: { en: ['WARNING'], ar: ['تحذير'] },
+  [ItemType.Note]: { en: ['NOTE'], ar: ['ملاحظة'] },
+  [ItemType.Caution]: { en: ['CAUTION'], ar: ['تنبيه'] },
+  [ItemType.Warning]: { en: ['WARNING'], ar: ['تحذير'] },
 };
 
 /** The keys of checklist text, in the order they are written. */
@@ -37,31 +34,28 @@ export const metadataWords: Record<keyof ChecklistMetadata, WordForms> = {
 
 // In a title, a `-` is any dash, a space or nothing.
 
-export const categoryWords: Record<ChecklistCategory, WordForms> = {
-  normal: { en: ['normal'], ar: ['طبيعي', 'عادي', 'اعتيادي'] },
-  abnormal: {
+export const categoryWords: Record<Category, WordForms> = {
+  [Category.Normal]: { en: ['normal'], ar: ['طبيعي', 'عادي', 'اعتيادي'] },
+  [Category.Abnormal]: {
     en: ['abnormal', 'non-normal'],
     ar: ['غير اعتيادي', 'غير عادي', 'غير طبيعي', 'استثنائي'],
   },
-  emergency: {
+  [Category.Emergency]: {
     en: ['emergency', 'emergencies'],
     ar: ['طوارئ', 'طارئ', 'اضطراري'],
   },
 };
 
 /** The sections of Garmin Pilot that a group's title can name. */
-type NamedSection = Extract<
-  GarminPilotSection,
-  'preflight' | 'takeoffCruise' | 'landing'
->;
+type NamedSection = Section.Preflight | Section.TakeoffCruise | Section.Landing;
 
 export const sectionWords: Record<NamedSection, WordForms> = {
-  preflight: { en: ['pre-flight'], ar: ['قبل الطيران'] },
-  takeoffCruise: {
+  [Section.Preflight]: { en: ['pre-flight'], ar: ['قبل الطيران'] },
+  [Section.TakeoffCruise]: {
     en: ['take-off', 'cruise'],
     ar: ['الإقلاع', 'الطيران المستوي', 'الطيران المستقيم'],
   },
-  landing: { en: ['landing'], ar: ['الهبوط'] },
+  [Section.Landing]: { en: ['landing'], ar: ['الهبوط'] },
 };
 
 function listForms<Meaning extends string>(
@@ -172,7 +166,7 @@ function findInTitle<Meaning>(
 }
 
 /** The categories a title names. */
-export function findCategoriesInTitle(title: string): ChecklistCategory[] {
+export function findCategoriesInTitle(title: string): Category[] {
   return findInTitle(title, categoryTitleWords);
 }
 
@@ -182,7 +176,7 @@ export function findSectionsInTitle(title: string): NamedSection[] {
 }
 
 /** The category a tag names. Undefined when there is anything else in it. */
-export function findCategoryInTag(tag: string): ChecklistCategory | undefined {
+export function findCategoryInTag(tag: string): Category | undefined {
   const key = buildWordKey(tag);
   return categoryTitleWords.find(({ alone }) => alone.test(key))?.meaning;
 }

@@ -1,13 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  Category,
   type ChecklistFile,
-  type ChecklistFormatId,
   type ChecklistItem,
+  Format,
+  ItemType,
+  LossCode,
+  OwnFormat,
+  ParseStatus,
+  ReadCode,
   type ReadOptions,
+  ReadStatus,
+  Severity,
+  TextCode,
+  WriteStatus,
   checklistFileSchema,
-  checklistFormatIdSchema,
   findExportLosses,
+  formatSchema,
   listFormats,
   parseChecklistText,
   readAfsFile,
@@ -77,13 +87,17 @@ describe('readDynonSkyviewFile', () => {
         groups: [
           {
             title: 'Normal',
-            category: 'normal',
+            category: Category.Normal,
             checklists: [
               {
                 title: 'PRE-FLIGHT',
                 items: [
-                  { type: 'blank' },
-                  { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
+                  { type: ItemType.Blank },
+                  {
+                    type: ItemType.Challenge,
+                    challenge: 'Mixture',
+                    response: 'RICH',
+                  },
                 ],
               },
               { title: 'REV 2', items: [] },
@@ -107,11 +121,23 @@ describe('readDynonSkyviewFile', () => {
       'CHKLST1.LINE2, LOST',
     );
     expect(problems).toEqual([
-      { code: 'lineOutsideChecklist', severity: 'error', line: 1 },
-      { code: 'lineOutsideChecklist', severity: 'error', line: 3 },
-      { code: 'unreadableLine', severity: 'error', line: 4 },
-      { code: 'missingText', severity: 'error', line: 5 },
-      { code: 'lineOutsideChecklist', severity: 'error', line: 7 },
+      {
+        code: ReadCode.LineOutsideChecklist,
+        severity: Severity.Error,
+        line: 1,
+      },
+      {
+        code: ReadCode.LineOutsideChecklist,
+        severity: Severity.Error,
+        line: 3,
+      },
+      { code: ReadCode.UnreadableLine, severity: Severity.Error, line: 4 },
+      { code: ReadCode.MissingText, severity: Severity.Error, line: 5 },
+      {
+        code: ReadCode.LineOutsideChecklist,
+        severity: Severity.Error,
+        line: 7,
+      },
     ]);
     expect(hasErrors).toBe(true);
     expect(file.groups[0]?.checklists).toEqual([{ title: 'A', items: [] }]);
@@ -126,9 +152,13 @@ describe('readDynonSkyviewFile', () => {
       'CHKLST2.TITLE, B',
     );
     expect(problems).toEqual([
-      { code: 'lineOutOfOrder', severity: 'warning', line: 3 },
-      { code: 'lineOutOfOrder', severity: 'warning', line: 4 },
-      { code: 'checklistOutOfOrder', severity: 'warning', line: 5 },
+      { code: ReadCode.LineOutOfOrder, severity: Severity.Warning, line: 3 },
+      { code: ReadCode.LineOutOfOrder, severity: Severity.Warning, line: 4 },
+      {
+        code: ReadCode.ChecklistOutOfOrder,
+        severity: Severity.Warning,
+        line: 5,
+      },
     ]);
     expect(hasErrors).toBe(false);
     expect(file.groups[0]?.checklists[0]?.items).toHaveLength(3);
@@ -141,10 +171,10 @@ describe('readDynonSkyviewFile', () => {
     ]);
     const { file, problems } = readDynonSkyviewFile(bytes, options);
     expect(problems).toEqual([
-      { code: 'notUtf8', severity: 'warning', line: 2 },
+      { code: ReadCode.NotUtf8, severity: Severity.Warning, line: 2 },
     ]);
     expect(file.groups[0]?.checklists[0]?.items).toEqual([
-      { type: 'challenge', challenge: 'OAT 5°' },
+      { type: ItemType.Challenge, challenge: 'OAT 5°' },
     ]);
     expect(readAfsFile(bytes, options).problems).toEqual([]);
   });
@@ -162,33 +192,47 @@ describe('items', () => {
   it.each<[string, ChecklistItem]>([
     [
       'Mixture- LEAN',
-      { type: 'challenge', challenge: 'Mixture', response: 'LEAN' },
+      { type: ItemType.Challenge, challenge: 'Mixture', response: 'LEAN' },
     ],
     [
       'Master – Off',
-      { type: 'challenge', challenge: 'Master', response: 'Off' },
+      { type: ItemType.Challenge, challenge: 'Master', response: 'Off' },
     ],
     [
       'Throttle -- 1800',
-      { type: 'challenge', challenge: 'Throttle', response: '1800' },
+      { type: ItemType.Challenge, challenge: 'Throttle', response: '1800' },
     ],
-    ['PRE-TAXI', { type: 'challenge', challenge: 'PRE-TAXI' }],
-    ['Rotate 60 - 65', { type: 'challenge', challenge: 'Rotate 60 - 65' }],
-    ['Rotate 60 -- 65', { type: 'challenge', challenge: 'Rotate 60 -- 65' }],
+    ['PRE-TAXI', { type: ItemType.Challenge, challenge: 'PRE-TAXI' }],
+    [
+      'Rotate 60 - 65',
+      { type: ItemType.Challenge, challenge: 'Rotate 60 - 65' },
+    ],
+    [
+      'Rotate 60 -- 65',
+      { type: ItemType.Challenge, challenge: 'Rotate 60 -- 65' },
+    ],
     [
       'Climb 60 - 65 - SET',
-      { type: 'challenge', challenge: 'Climb 60 - 65', response: 'SET' },
+      { type: ItemType.Challenge, challenge: 'Climb 60 - 65', response: 'SET' },
     ],
-    ['Vx -', { type: 'challenge', challenge: 'Vx -' }],
-    ['STARTOVER ----', { type: 'challenge', challenge: 'STARTOVER ----' }],
-    ['note: Max drop', { type: 'note', text: 'Max drop' }],
-    ['CAUTION:', { type: 'challenge', challenge: 'CAUTION:' }],
-    ['تَحذير: حريق', { type: 'warning', text: 'حريق' }],
-    ['تنبيه:', { type: 'challenge', challenge: 'تنبيه:' }],
-    ['* Run-up *', { type: 'title', text: 'Run-up' }],
+    ['Vx -', { type: ItemType.Challenge, challenge: 'Vx -' }],
+    [
+      'STARTOVER ----',
+      { type: ItemType.Challenge, challenge: 'STARTOVER ----' },
+    ],
+    ['note: Max drop', { type: ItemType.Note, text: 'Max drop' }],
+    ['CAUTION:', { type: ItemType.Challenge, challenge: 'CAUTION:' }],
+    ['تَحذير: حريق', { type: ItemType.Warning, text: 'حريق' }],
+    ['تنبيه:', { type: ItemType.Challenge, challenge: 'تنبيه:' }],
+    ['* Run-up *', { type: ItemType.Title, text: 'Run-up' }],
     [
       '    Oil - %25%',
-      { type: 'challenge', challenge: 'Oil', response: '%25%', indent: 2 },
+      {
+        type: ItemType.Challenge,
+        challenge: 'Oil',
+        response: '%25%',
+        indent: 2,
+      },
     ],
   ])('reads "%s"', (shown, item) => {
     expect(readShown(shown)).toEqual({ item, codes: [] });
@@ -196,12 +240,12 @@ describe('items', () => {
 
   it('reports an indent it cannot keep', () => {
     expect(readShown('   A')).toEqual({
-      item: { type: 'challenge', challenge: 'A', indent: 1 },
-      codes: ['unevenIndent'],
+      item: { type: ItemType.Challenge, challenge: 'A', indent: 1 },
+      codes: [ReadCode.UnevenIndent],
     });
     expect(readShown(`${' '.repeat(12)}A`)).toEqual({
-      item: { type: 'challenge', challenge: 'A', indent: 4 },
-      codes: ['indentTooDeep'],
+      item: { type: ItemType.Challenge, challenge: 'A', indent: 4 },
+      codes: [ReadCode.IndentTooDeep],
     });
   });
 });
@@ -222,10 +266,10 @@ describe('groups', () => {
         checklists.map((checklist) => checklist.title),
       ]),
     ).toEqual([
-      ['Normal', 'normal', ['Taxi']],
-      ['EMERGENCY', 'emergency', ['FIRE', 'GEAR']],
-      ['Emergency', 'emergency', ['Emergency landing']],
-      ['Normal', 'normal', ['POH: V-SPEEDS']],
+      ['Normal', Category.Normal, ['Taxi']],
+      ['EMERGENCY', Category.Emergency, ['FIRE', 'GEAR']],
+      ['Emergency', Category.Emergency, ['Emergency landing']],
+      ['Normal', Category.Normal, ['POH: V-SPEEDS']],
     ]);
   });
 });
@@ -245,10 +289,10 @@ describe('groups in Arabic', () => {
         checklists.map((checklist) => checklist.title),
       ]),
     ).toEqual([
-      ['Normal', 'normal', ['قبل الإقلاع']],
-      ['الطوارئ', 'emergency', ['حريق']],
-      ['Emergency', 'emergency', ['الهبوط الاضطراري']],
-      ['الحالات غير الاعتيادية', 'abnormal', ['عطل المولد']],
+      ['Normal', Category.Normal, ['قبل الإقلاع']],
+      ['الطوارئ', Category.Emergency, ['حريق']],
+      ['Emergency', Category.Emergency, ['الهبوط الاضطراري']],
+      ['الحالات غير الاعتيادية', Category.Abnormal, ['عطل المولد']],
     ]);
   });
 });
@@ -266,13 +310,15 @@ describe('readGrtFile', () => {
     expect(file.groups[0]?.checklists).toEqual([
       {
         title: 'Taxi',
-        items: [{ type: 'challenge', challenge: 'Brakes', response: 'CHECK' }],
+        items: [
+          { type: ItemType.Challenge, challenge: 'Brakes', response: 'CHECK' },
+        ],
       },
       {
         title: 'Run-Up',
         items: [
-          { type: 'challenge', challenge: '[Full power]' },
-          { type: 'blank' },
+          { type: ItemType.Challenge, challenge: '[Full power]' },
+          { type: ItemType.Blank },
         ],
       },
     ]);
@@ -281,11 +327,11 @@ describe('readGrtFile', () => {
   it('reports lines it leaves out', () => {
     const { problems } = readGrt('ITEM A', 'LIST', 'ITEM B', 'LISTEN', 'ITEMS');
     expect(problems.map(({ code, line }) => [code, line])).toEqual([
-      ['lineOutsideChecklist', 1],
-      ['missingText', 2],
-      ['lineOutsideChecklist', 3],
-      ['unreadableLine', 4],
-      ['unreadableLine', 5],
+      [ReadCode.LineOutsideChecklist, 1],
+      [ReadCode.MissingText, 2],
+      [ReadCode.LineOutsideChecklist, 3],
+      [ReadCode.UnreadableLine, 4],
+      [ReadCode.UnreadableLine, 5],
     ]);
   });
 
@@ -300,7 +346,7 @@ describe('readGrtFile', () => {
     const { file, problems } = readGrtFile(bytes, options);
     expect(problems).toEqual([]);
     expect(file.groups[0]?.checklists[0]?.items).toEqual([
-      { type: 'challenge', challenge: 'Throttle ½', response: 'SET' },
+      { type: ItemType.Challenge, challenge: 'Throttle ½', response: 'SET' },
     ]);
   });
 
@@ -316,7 +362,7 @@ describe('readGrtFile', () => {
     expect(
       readGrtFile(bytes, options).file.groups[0]?.checklists[0]?.items,
     ).toEqual([
-      { type: 'challenge', challenge: '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ' },
+      { type: ItemType.Challenge, challenge: '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ' },
     ]);
   });
 });
@@ -343,7 +389,7 @@ describe('seeded files', () => {
     'NOTE:',
     '*',
     'Emergency',
-    'abnormal',
+    Category.Abnormal,
     'x'.repeat(45),
     'خليط',
     '✈️',
@@ -364,20 +410,20 @@ describe('seeded files', () => {
 
   function buildItem(choices: readonly string[], most: number): ChecklistItem {
     const type = pick([
-      'challenge',
-      'challenge',
-      'title',
-      'text',
-      'note',
-      'caution',
-      'warning',
-      'blank',
+      ItemType.Challenge,
+      ItemType.Challenge,
+      ItemType.Title,
+      ItemType.Text,
+      ItemType.Note,
+      ItemType.Caution,
+      ItemType.Warning,
+      ItemType.Blank,
     ] as const);
-    if (type === 'blank') {
+    if (type === ItemType.Blank) {
       return { type };
     }
     const layout = pick([{}, {}, { indent: 1 + random(4) }]);
-    return type === 'challenge'
+    return type === ItemType.Challenge
       ? {
           type,
           challenge: buildLine(choices, most),
@@ -395,7 +441,11 @@ describe('seeded files', () => {
       formatVersion: 1,
       metadata: {},
       groups: Array.from({ length: 1 + random(3) }, () => {
-        const category = pick(['normal', 'abnormal', 'emergency'] as const);
+        const category = pick([
+          Category.Normal,
+          Category.Abnormal,
+          Category.Emergency,
+        ]);
         return {
           title: options.groupTitles[category],
           category,
@@ -410,16 +460,18 @@ describe('seeded files', () => {
     };
   }
 
-  async function writeText(file: ChecklistFile, formatId: ChecklistFormatId) {
+  async function writeText(file: ChecklistFile, formatId: Format) {
     const result = await writeChecklistFile(file, formatId);
-    return result.status === 'written' ? result.bytes : new Uint8Array();
+    return result.status === WriteStatus.Written
+      ? result.bytes
+      : new Uint8Array();
   }
 
   it('writes what it read as the same bytes', async () => {
     for (let run = 0; run < 500; run += 1) {
       const file = buildSeededFile(words, 6);
-      for (const formatId of checklistFormatIdSchema.options) {
-        if (formatId === 'garminPilot' || formatId === 'foreflight') {
+      for (const formatId of formatSchema.options) {
+        if (formatId === Format.GarminPilot || formatId === Format.Foreflight) {
           continue; // Read asynchronously: see their own tests.
         }
         const bytes = await writeText(file, formatId);
@@ -436,17 +488,17 @@ describe('seeded files', () => {
   it('reads back every item that fits, but for plain text', async () => {
     for (let run = 0; run < 500; run += 1) {
       const file = buildSeededFile(plainWords, 2);
-      const read = readAfsFile(await writeText(file, 'afs'), options).file;
+      const read = readAfsFile(await writeText(file, Format.Afs), options).file;
       const expected = file.groups.flatMap(({ category, checklists }) =>
         checklists.map(({ title, items }) => ({
           category,
           title,
           items: items.map((item) => {
-            if (item.type !== 'text') {
+            if (item.type !== ItemType.Text) {
               return item;
             }
             const { text, ...rest } = item;
-            return { ...rest, type: 'challenge', challenge: text };
+            return { ...rest, type: ItemType.Challenge, challenge: text };
           }),
         })),
       );
@@ -462,7 +514,7 @@ describe('seeded files', () => {
     for (let run = 0; run < 500; run += 1) {
       const file = buildSeededFile(words, 6);
       for (const { id, characters } of listFormats()) {
-        if (id === 'garminAce' || !characters) {
+        if (id === Format.GarminAce || !characters) {
           continue; // Not text files: see garmin-ace.test.ts and garmin-pilot.test.ts.
         }
         const losses = findExportLosses(file, id);
@@ -470,10 +522,10 @@ describe('seeded files', () => {
         for (const line of text.split('\r\n')) {
           const isTitle = /^(?:CHKLST\d+\.TITLE|LIST)/.test(line);
           const shown = line.replace(/^(?:CHKLST\d+\.\w+,|ITEM|LIST) ?/, '');
-          if (!isTitle && id === 'dynonSkyview') {
+          if (!isTitle && id === Format.DynonSkyview) {
             expect(shown.length).toBeLessThanOrEqual(31);
           }
-          if (!isTitle && id === 'afs') {
+          if (!isTitle && id === Format.Afs) {
             expect(line.length).toBeLessThanOrEqual(96);
           }
           const strays = Array.from(shown).filter(
@@ -485,7 +537,7 @@ describe('seeded files', () => {
           expect(strays).toEqual([]);
         }
         expect(text.includes('?')).toBe(
-          losses.some(({ code }) => code === 'characterLost'),
+          losses.some(({ code }) => code === LossCode.CharacterLost),
         );
       }
     }
@@ -519,35 +571,39 @@ Generator ......... OFF
     foreflight: readForeflightFile,
   };
 
-  it.each(checklistFormatIdSchema.options)(
+  it.each(formatSchema.options)(
     'reads %s as its own reader does',
     async (format) => {
       const written = await writeChecklistFile(sample, format, {
         randomBytes: (length) => new Uint8Array(length).fill(7),
       });
-      if (written.status !== 'written') {
+      if (written.status !== WriteStatus.Written) {
         throw new Error(`nothing written for ${format}`);
       }
       expect(
         await readChecklistFile(written.bytes, written.fileName, options),
       ).toEqual({
         ...(await allReaders[format](written.bytes, options)),
-        status: 'read',
+        status: ReadStatus.Read,
         format,
       });
     },
   );
 
   it.each([
-    ['chklist.ace', 'garminAce', 'wrongSignature'],
-    ['checklists.gplt', 'garminPilot', 'wrongSignature'],
-    ['checklists.fmd', 'foreflight', 'unreadableContents'],
+    ['chklist.ace', Format.GarminAce, ReadCode.WrongSignature],
+    ['checklists.gplt', Format.GarminPilot, ReadCode.WrongSignature],
+    ['checklists.fmd', Format.Foreflight, ReadCode.UnreadableContents],
   ])(
     'reports damaged bytes named %s as a damaged %s file',
     async (fileName, format, code) => {
       const bytes = Uint8Array.from({ length: 48 }, (_, index) => index);
       const result = await readChecklistFile(bytes, fileName, options);
-      expect(result).toMatchObject({ status: 'read', format, hasErrors: true });
+      expect(result).toMatchObject({
+        status: ReadStatus.Read,
+        format,
+        hasErrors: true,
+      });
       expect('problems' in result && result.problems[0]?.code).toBe(code);
     },
   );
@@ -561,11 +617,16 @@ Generator ......... OFF
     );
     expect(result).toEqual({
       ...parseChecklistText(text),
-      status: 'read',
-      format: 'checklistText',
+      status: ReadStatus.Read,
+      format: OwnFormat.ChecklistText,
     });
     expect('problems' in result && result.problems).toEqual([
-      { code: 'headingTooDeep', severity: 'error', line: 17, column: 1 },
+      {
+        code: TextCode.HeadingTooDeep,
+        severity: Severity.Error,
+        line: 17,
+        column: 1,
+      },
     ]);
   });
 
@@ -578,13 +639,13 @@ Generator ......... OFF
     );
     expect(result).toEqual({
       ...parseChecklistText(text, { memoryMarker: 'MEMORY:' }),
-      status: 'read',
-      format: 'checklistText',
+      status: ReadStatus.Read,
+      format: OwnFormat.ChecklistText,
     });
     expect(
       'file' in result && result.file.groups[1]?.checklists[0]?.items[1],
     ).toEqual({
-      type: 'challenge',
+      type: ItemType.Challenge,
       challenge: 'Battery Switch',
       response: 'OFF',
       memory: true,
@@ -597,10 +658,10 @@ Generator ......... OFF
     expect(
       await readChecklistFile(encodeJson(sample), undefined, options),
     ).toEqual({
-      status: 'parsed',
+      status: ParseStatus.Parsed,
       file: sample,
       hasErrors: false,
-      format: 'checklistFile',
+      format: OwnFormat.ChecklistFile,
     });
     expect(
       await readChecklistFile(
@@ -609,9 +670,9 @@ Generator ......... OFF
         options,
       ),
     ).toEqual({
-      status: 'unsupportedFormatVersion',
+      status: ParseStatus.UnsupportedFormatVersion,
       formatVersion: 99,
-      format: 'checklistFile',
+      format: OwnFormat.ChecklistFile,
     });
     expect(
       await readChecklistFile(
@@ -619,16 +680,19 @@ Generator ......... OFF
         undefined,
         options,
       ),
-    ).toMatchObject({ status: 'invalid', format: 'checklistFile' });
+    ).toMatchObject({
+      status: ParseStatus.Invalid,
+      format: OwnFormat.ChecklistFile,
+    });
   });
 
   it('reads a .ncl back, and calls a damaged one invalid', async () => {
     const { bytes, fileName } = writeNclFile(sample, 'Trainer');
     expect(await readChecklistFile(bytes, fileName, options)).toEqual({
-      status: 'parsed',
+      status: ParseStatus.Parsed,
       file: sample,
       hasErrors: false,
-      format: 'checklistFile',
+      format: OwnFormat.ChecklistFile,
     });
     for (const damaged of [
       bytes.slice(0, bytes.length - 5),
@@ -636,9 +700,12 @@ Generator ......... OFF
     ]) {
       expect(
         await readChecklistFile(damaged, 'TRAINER.NCL', options),
-      ).toMatchObject({ status: 'invalid', format: 'checklistFile' });
+      ).toMatchObject({
+        status: ParseStatus.Invalid,
+        format: OwnFormat.ChecklistFile,
+      });
       expect(await readChecklistFile(damaged, 'Trainer.json', options)).toEqual(
-        { status: 'unknownFormat' },
+        { status: ReadStatus.UnknownFormat },
       );
     }
   });
@@ -650,7 +717,7 @@ Generator ......... OFF
       [Uint8Array.from({ length: 48 }, (_, index) => index), 'image.png'],
     ] as const) {
       expect(await readChecklistFile(bytes, fileName, options)).toEqual({
-        status: 'unknownFormat',
+        status: ReadStatus.UnknownFormat,
       });
     }
   });

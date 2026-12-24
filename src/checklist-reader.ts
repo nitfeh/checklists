@@ -2,20 +2,21 @@ import { z } from 'zod';
 
 import {
   type ChecklistFileParseResult,
+  ParseStatus,
   parseChecklistFile,
 } from '@/checklist-file.js';
 import {
   type ParsedChecklistText,
   parseChecklistText,
 } from '@/checklist-text.js';
-import { detectFormat } from '@/format-detection.js';
+import { OwnFormat, detectFormat } from '@/format-detection.js';
 import { readChklst } from '@/formats/chklst-syntax.js';
 import { readForeflight } from '@/formats/foreflight.js';
 import { readGarminAce } from '@/formats/garmin-ace.js';
 import { readGarminPilot } from '@/formats/garmin-pilot.js';
 import { readGrt } from '@/formats/grt.js';
 import type { ReadChecklistResult } from '@/read-problems.js';
-import type { ChecklistFormatId } from '@/schemas/checklist-format.js';
+import { Format } from '@/schemas/checklist-format.js';
 import type { ReadOptions } from '@/schemas/format-options.js';
 
 /** Reads a Dynon SkyView checklist file. Never throws: a line it cannot read is left out and reported. */
@@ -66,26 +67,32 @@ export function readForeflightFile(
   return readForeflight(bytes, options);
 }
 
+/** How reading a file of any format ended, unless it was a checklist file: that has a `ParseStatus`. */
+export enum ReadStatus {
+  Read = 'read',
+  UnknownFormat = 'unknownFormat',
+}
+
 /** Another tool's file, read by its format's reader. */
 export type ReadFormatFileResult = ReadChecklistResult & {
-  status: 'read';
-  format: ChecklistFormatId;
+  status: ReadStatus.Read;
+  format: Format;
 };
 
 /** Checklist text, read by `parseChecklistText`. */
 export type ReadChecklistTextResult = ParsedChecklistText & {
-  status: 'read';
-  format: 'checklistText';
+  status: ReadStatus.Read;
+  format: OwnFormat.ChecklistText;
 };
 
 /** A checklist file's JSON, read by `parseChecklistFile`. */
 export type ReadChecklistJsonResult = ChecklistFileParseResult & {
-  format: 'checklistFile';
+  format: OwnFormat.ChecklistFile;
 };
 
 /** A file whose format could not be told. Nothing is read. */
 export interface UnknownChecklistFormat {
-  status: 'unknownFormat';
+  status: ReadStatus.UnknownFormat;
 }
 
 /** The outcome of reading a file of any format: the result its reader gives, with the format it was read as. */
@@ -96,18 +103,18 @@ export type ReadAnyChecklistFileResult =
   | UnknownChecklistFormat;
 
 const readers: Record<
-  ChecklistFormatId,
+  Format,
   (
     bytes: Uint8Array,
     options: ReadOptions,
   ) => ReadChecklistResult | Promise<ReadChecklistResult>
 > = {
-  dynonSkyview: readDynonSkyviewFile,
-  afs: readAfsFile,
-  grt: readGrtFile,
-  garminAce: readGarminAceFile,
-  garminPilot: readGarminPilotFile,
-  foreflight: readForeflightFile,
+  [Format.DynonSkyview]: readDynonSkyviewFile,
+  [Format.Afs]: readAfsFile,
+  [Format.Grt]: readGrtFile,
+  [Format.GarminAce]: readGarminAceFile,
+  [Format.GarminPilot]: readGarminPilotFile,
+  [Format.Foreflight]: readForeflightFile,
 };
 
 /** Reads a file of any format this package reads, found by `detectFormat` from its bytes and its name. Never rejects. */
@@ -118,12 +125,12 @@ export async function readChecklistFile(
 ): Promise<ReadAnyChecklistFileResult> {
   const format = await detectFormat(bytes, fileName);
   if (format === undefined) {
-    return { status: 'unknownFormat' };
+    return { status: ReadStatus.UnknownFormat };
   }
-  if (format === 'checklistFile') {
+  if (format === OwnFormat.ChecklistFile) {
     return { ...parseChecklistJson(bytes), format };
   }
-  if (format === 'checklistText') {
+  if (format === OwnFormat.ChecklistText) {
     const text = new TextDecoder().decode(bytes);
     const { memoryMarker } = options;
     return {
@@ -131,11 +138,15 @@ export async function readChecklistFile(
         text,
         memoryMarker === undefined ? {} : { memoryMarker },
       ),
-      status: 'read',
+      status: ReadStatus.Read,
       format,
     };
   }
-  return { ...(await readers[format](bytes, options)), status: 'read', format };
+  return {
+    ...(await readers[format](bytes, options)),
+    status: ReadStatus.Read,
+    format,
+  };
 }
 
 /** Reads a checklist file's JSON from its bytes. Bytes that are not UTF-8 or not JSON are `invalid`, with one issue at the root. */
@@ -145,7 +156,7 @@ function parseChecklistJson(bytes: Uint8Array): ChecklistFileParseResult {
     json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     return {
-      status: 'invalid',
+      status: ParseStatus.Invalid,
       error: new z.ZodError([
         {
           code: 'custom',

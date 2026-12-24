@@ -1,10 +1,11 @@
-import { hasChecklistErrors } from '@/checklist-problems.js';
+import { Severity, hasChecklistErrors } from '@/checklist-problems.js';
 import { splitKeyword } from '@/checklist-words.js';
-import type {
-  ExportLoss,
-  GroupLocation,
-  ItemLocation,
-  LineLocation,
+import {
+  type ExportLoss,
+  type GroupLocation,
+  type ItemLocation,
+  type LineLocation,
+  LossCode,
 } from '@/export-losses.js';
 import {
   AES_BLOCK_LENGTH,
@@ -19,23 +20,27 @@ import {
   readNoteBody,
 } from '@/formats/text-reading.js';
 import { createRandomBytes, formatUuid } from '@/formats/uuid.js';
-import type {
-  ChecklistReadProblem,
-  ChecklistReadProblemCode,
-  ReadChecklistResult,
+import {
+  type ChecklistReadProblem,
+  type ReadChecklistResult,
+  ReadCode,
 } from '@/read-problems.js';
 import {
   type ChecklistFile,
   type ChecklistMetadata,
   checklistFormatVersion,
 } from '@/schemas/checklist-file.js';
-import type { ChecklistFormat } from '@/schemas/checklist-format.js';
 import {
-  type ChecklistCategory,
+  type ChecklistFormat,
+  Destination,
+  Format,
+} from '@/schemas/checklist-format.js';
+import {
+  Category,
   type ChecklistGroup,
-  checklistCategorySchema,
+  categorySchema,
 } from '@/schemas/checklist-group.js';
-import type { ChecklistItem } from '@/schemas/checklist-item.js';
+import { type ChecklistItem, ItemType } from '@/schemas/checklist-item.js';
 import {
   type ForeflightContent,
   type ForeflightItem,
@@ -45,14 +50,14 @@ import type { ReadOptions, WriteOptions } from '@/schemas/format-options.js';
 
 /** ForeFlight. Its guide gives no limit on a text's length or characters. */
 export const foreflightFormat: ChecklistFormat = {
-  id: 'foreflight',
-  destination: 'efb',
+  id: Format.Foreflight,
+  destination: Destination.Efb,
   extension: '.fmd',
   fileName: 'checklists.fmd',
   metadataFields: ['name', 'makeAndModel', 'registration'],
   carriesGroups: true,
   carriesEmptyChecklists: true,
-  itemTypes: ['challenge', 'title', 'note'],
+  itemTypes: [ItemType.Challenge, ItemType.Title, ItemType.Note],
   carriesIndent: false,
   carriesCentering: false,
   carriesMemory: false,
@@ -66,7 +71,7 @@ const SCHEMA_VERSION = '1.0';
 const DETAIL_ITEM = 'comment';
 
 /** The three groups a file always has, in the order the app shows them. */
-const categories = checklistCategorySchema.options;
+const categories = categorySchema.options;
 
 interface WrittenCheck {
   objectId: string;
@@ -90,7 +95,7 @@ export function renderForeflightFile(
   const createId = () => formatUuid(randomBytes(16)).replaceAll('-', '');
   const losses: ExportLoss[] = findMetadataLosses(file, foreflightFormat);
   const objectId = createId();
-  const subgroups = new Map<ChecklistCategory, object[]>(
+  const subgroups = new Map<Category, object[]>(
     categories.map((category) => [category, []]),
   );
   file.groups.forEach(({ title, category, checklists }, groupIndex) => {
@@ -156,22 +161,30 @@ function formatItems(
 
   items.forEach((item, itemIndex) => {
     const location: ItemLocation = { ...checklist, itemIndex };
-    if (item.type === 'blank') {
-      losses.push({ code: 'blankLeftOut', ...location });
+    if (item.type === ItemType.Blank) {
+      losses.push({ code: LossCode.BlankLeftOut, ...location });
       lastCheck = undefined;
       return;
     }
-    if (item.type === 'challenge' && item.memory) {
-      losses.push({ code: 'memoryLeftOut', ...location });
+    if (item.type === ItemType.Challenge && item.memory) {
+      losses.push({ code: LossCode.MemoryLeftOut, ...location });
     }
     if (item.centered) {
-      losses.push({ code: 'centeringLeftOut', ...location });
+      losses.push({ code: LossCode.CenteringLeftOut, ...location });
     }
     if (item.indent !== undefined) {
-      losses.push({ code: 'indentLeftOut', ...location, indent: item.indent });
+      losses.push({
+        code: LossCode.IndentLeftOut,
+        ...location,
+        indent: item.indent,
+      });
     }
     const spellOut = (text: string) => {
-      losses.push({ code: 'itemTypeSpelledOut', ...location, type: item.type });
+      losses.push({
+        code: LossCode.ItemTypeSpelledOut,
+        ...location,
+        type: item.type,
+      });
       return `${item.type.toUpperCase()}: ${text}`;
     };
     const addDetail = (fields: { title?: string; detail?: string }) => {
@@ -180,7 +193,7 @@ function formatItems(
     };
 
     switch (item.type) {
-      case 'challenge': {
+      case ItemType.Challenge: {
         lastCheck = {
           objectId: createId(),
           title: item.challenge,
@@ -189,7 +202,7 @@ function formatItems(
         written.push(lastCheck);
         return;
       }
-      case 'note': {
+      case ItemType.Note: {
         // A note that starts with a keyword is spelled out, or it would be read as that type. One with nothing after it too: it is read as the type of the line below.
         const text = splitKeyword(item.text) ? spellOut(item.text) : item.text;
         if (lastCheck) {
@@ -200,15 +213,19 @@ function formatItems(
         }
         return;
       }
-      case 'title':
+      case ItemType.Title:
         addDetail({ title: item.text });
         return;
-      case 'text':
-        losses.push({ code: 'itemTypeLeftOut', ...location, type: 'text' });
+      case ItemType.Text:
+        losses.push({
+          code: LossCode.ItemTypeLeftOut,
+          ...location,
+          type: ItemType.Text,
+        });
         addDetail({ detail: item.text });
         return;
-      case 'caution':
-      case 'warning':
+      case ItemType.Caution:
+      case ItemType.Warning:
         addDetail({ detail: spellOut(item.text) });
         return;
     }
@@ -247,7 +264,7 @@ export async function readForeflight(
     hasErrors: hasChecklistErrors(problems),
   });
   const report = (
-    code: ChecklistReadProblemCode,
+    code: ReadCode,
     severity: ChecklistReadProblem['severity'],
     location?: GroupLocation | LineLocation,
   ) => {
@@ -256,12 +273,12 @@ export async function readForeflight(
 
   const content = await decryptContent(bytes);
   if (!content) {
-    report('unreadableContents', 'error');
+    report(ReadCode.UnreadableContents, Severity.Error);
     return buildResult();
   }
   const { schemaVersion, metadata: read, groups: readGroups } = content.payload;
   if (schemaVersion !== SCHEMA_VERSION) {
-    report('unknownRevision', 'warning');
+    report(ReadCode.UnknownRevision, Severity.Warning);
   }
 
   const readMetadata = (
@@ -273,7 +290,7 @@ export async function readForeflight(
       metadata[field] = line;
     }
     if (hasSeveralLines(text)) {
-      report('multilineText', 'warning');
+      report(ReadCode.MultilineText, Severity.Warning);
     }
   };
   readMetadata('name', read?.name);
@@ -281,19 +298,19 @@ export async function readForeflight(
   readMetadata('registration', read?.tailNumber);
 
   for (const { groupType, items: subgroups } of readGroups) {
-    const known = categories.find((category) => category === groupType);
+    const known = categorySchema.safeParse(groupType).data;
     if (!known) {
-      report('unknownType', 'warning');
+      report(ReadCode.UnknownType, Severity.Warning);
     }
-    const category = known ?? 'normal';
+    const category = known ?? Category.Normal;
 
     for (const subgroup of subgroups ?? []) {
       const groupLocation = { groupIndex: groups.length };
       const title = joinLines(subgroup.title);
       if (title === '') {
-        report('missingGroupTitle', 'warning', groupLocation);
+        report(ReadCode.MissingGroupTitle, Severity.Warning, groupLocation);
       } else if (hasSeveralLines(subgroup.title)) {
-        report('multilineText', 'warning', groupLocation);
+        report(ReadCode.MultilineText, Severity.Warning, groupLocation);
       }
       const group: ChecklistGroup = {
         title: title === '' ? groupTitles[category] : title,
@@ -305,7 +322,7 @@ export async function readForeflight(
       for (const list of subgroup.items ?? []) {
         const listTitle = joinLines(list.title);
         if (listTitle === '') {
-          report('missingText', 'error', groupLocation);
+          report(ReadCode.MissingText, Severity.Error, groupLocation);
           continue;
         }
         const location = {
@@ -315,13 +332,13 @@ export async function readForeflight(
         const read: ChecklistItem[] = [];
         group.checklists.push({ title: listTitle, items: read });
         if (hasSeveralLines(list.title)) {
-          report('multilineText', 'warning', location);
+          report(ReadCode.MultilineText, Severity.Warning, location);
         }
         for (const item of list.items ?? []) {
           const itemLocation = { ...location, itemIndex: read.length };
           read.push(
             ...readItem(item, (code) => {
-              report(code, 'warning', itemLocation);
+              report(code, Severity.Warning, itemLocation);
             }),
           );
         }
@@ -370,28 +387,28 @@ function hasActions(actions: unknown): boolean {
 /** Reads one item: a check item as a challenge and a note item for each line of its note, and a detail item as a title and a note item for each line of its text. An item with no text is a blank. */
 function readItem(
   { type, title, detail, note, actions }: ForeflightItem,
-  warn: (code: ChecklistReadProblemCode) => void,
+  warn: (code: ReadCode) => void,
 ): ChecklistItem[] {
   if (hasActions(actions)) {
-    warn('actionsLeftOut');
+    warn(ReadCode.ActionsLeftOut);
   }
   const isDetail = type === DETAIL_ITEM;
   if (!isDetail && type !== undefined && type !== null) {
-    warn('unknownType');
+    warn(ReadCode.UnknownType);
   }
 
   const text = joinLines(title);
   if (hasSeveralLines(title) || (!isDetail && hasSeveralLines(detail))) {
-    warn('multilineText');
+    warn(ReadCode.MultilineText);
   }
   if (isDetail) {
     const body = readNoteBody(detail ?? '');
     if (text === '' && body.length === 0) {
-      warn('missingText');
-      return [{ type: 'blank' }];
+      warn(ReadCode.MissingText);
+      return [{ type: ItemType.Blank }];
     }
     return [
-      ...(text === '' ? [] : [{ type: 'title' as const, text }]),
+      ...(text === '' ? [] : [{ type: ItemType.Title as const, text }]),
       ...body,
     ];
   }
@@ -399,16 +416,16 @@ function readItem(
   const response = joinLines(detail);
   const notes = readNoteBody(note ?? '');
   if (text === '' && response === '') {
-    warn('missingText');
-    return notes.length > 0 ? notes : [{ type: 'blank' }];
+    warn(ReadCode.MissingText);
+    return notes.length > 0 ? notes : [{ type: ItemType.Blank }];
   }
   if (text === '') {
-    warn('missingText');
-    return [{ type: 'challenge', challenge: response }, ...notes];
+    warn(ReadCode.MissingText);
+    return [{ type: ItemType.Challenge, challenge: response }, ...notes];
   }
   return [
     {
-      type: 'challenge',
+      type: ItemType.Challenge,
       challenge: text,
       ...(response !== '' && { response }),
     },

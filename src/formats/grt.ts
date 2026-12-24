@@ -1,4 +1,4 @@
-import { hasChecklistErrors } from '@/checklist-problems.js';
+import { Severity, hasChecklistErrors } from '@/checklist-problems.js';
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import {
   decodeLines,
@@ -6,28 +6,38 @@ import {
   readItem,
 } from '@/formats/text-reading.js';
 import { renderChecklists } from '@/formats/text-rendering.js';
-import type {
-  ChecklistReadProblem,
-  ReadChecklistResult,
+import {
+  type ChecklistReadProblem,
+  type ReadChecklistResult,
+  ReadCode,
 } from '@/read-problems.js';
 import {
   type ChecklistFile,
   checklistFormatVersion,
 } from '@/schemas/checklist-file.js';
-import type { ChecklistFormat } from '@/schemas/checklist-format.js';
+import {
+  type ChecklistFormat,
+  Destination,
+  Format,
+} from '@/schemas/checklist-format.js';
+import { ItemType } from '@/schemas/checklist-item.js';
 import type { Checklist } from '@/schemas/checklist.js';
-import type { ReadOptions, WriteOptions } from '@/schemas/format-options.js';
+import {
+  GrtKeyword,
+  type ReadOptions,
+  type WriteOptions,
+} from '@/schemas/format-options.js';
 
 /** GRT. Its manuals give no line length. */
 export const grtFormat: ChecklistFormat = {
-  id: 'grt',
-  destination: 'aircraft',
+  id: Format.Grt,
+  destination: Destination.Aircraft,
   extension: '.txt',
   fileName: 'CHECKLIST.txt',
   metadataFields: [],
   carriesGroups: false,
   carriesEmptyChecklists: false,
-  itemTypes: ['challenge'],
+  itemTypes: [ItemType.Challenge],
   carriesIndent: false,
   carriesCentering: false,
   carriesMemory: false,
@@ -46,7 +56,7 @@ export function isGrtListLine(line: string): boolean {
 /** Lays out a checklist file for GRT. */
 export function renderGrtFile(
   file: ChecklistFile,
-  { width, grtKeyword = 'LIST' }: WriteOptions,
+  { width, grtKeyword = GrtKeyword.List }: WriteOptions,
 ): RenderedFile {
   const { checklists, losses } = renderChecklists(file, grtFormat, width);
   return {
@@ -82,14 +92,26 @@ export function readGrt(
       if (checklist) {
         checklists.push(checklist);
       } else {
-        problems.push({ code: 'missingText', severity: 'error', line });
+        problems.push({
+          code: ReadCode.MissingText,
+          severity: Severity.Error,
+          line,
+        });
       }
     } else if (shown === undefined) {
-      problems.push({ code: 'unreadableLine', severity: 'error', line });
+      problems.push({
+        code: ReadCode.UnreadableLine,
+        severity: Severity.Error,
+        line,
+      });
     } else if (checklist) {
       checklist.items.push(readItem(shown, line, problems));
     } else if (shown.trim() !== '') {
-      problems.push({ code: 'lineOutsideChecklist', severity: 'error', line });
+      problems.push({
+        code: ReadCode.LineOutsideChecklist,
+        severity: Severity.Error,
+        line,
+      });
     }
   }
 

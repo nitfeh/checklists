@@ -1,4 +1,4 @@
-import type { ExportLoss } from '@/export-losses.js';
+import { type ExportLoss, LossCode } from '@/export-losses.js';
 import { formatChklst, formatChklstPrefix } from '@/formats/chklst-syntax.js';
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import {
@@ -6,19 +6,25 @@ import {
   renderChecklists,
 } from '@/formats/text-rendering.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
-import type { ChecklistFormat } from '@/schemas/checklist-format.js';
+import {
+  type ChecklistFormat,
+  Destination,
+  Format,
+} from '@/schemas/checklist-format.js';
+import { Category } from '@/schemas/checklist-group.js';
+import { ItemType } from '@/schemas/checklist-item.js';
 import type { WriteOptions } from '@/schemas/format-options.js';
 
 /** Advanced Flight Systems. A line's 96 characters count what stands in front of its text. */
 export const afsFormat: ChecklistFormat = {
-  id: 'afs',
-  destination: 'aircraft',
+  id: Format.Afs,
+  destination: Destination.Aircraft,
   extension: '.AFD',
   fileName: 'CHKLST.AFD',
   metadataFields: [],
   carriesGroups: false,
   carriesEmptyChecklists: true,
-  itemTypes: ['challenge', 'blank'],
+  itemTypes: [ItemType.Challenge, ItemType.Blank],
   carriesIndent: false,
   carriesCentering: false,
   carriesMemory: false,
@@ -57,12 +63,12 @@ function findPageLosses(
   checklists: readonly RenderedChecklist[],
 ): ExportLoss[] {
   const opened = checklists[IN_FLIGHT_PAGE - 1];
-  if (checklists.length === 0 || opened?.category === 'emergency') {
+  if (checklists.length === 0 || opened?.category === Category.Emergency) {
     return [];
   }
   return [
     {
-      code: 'emergencyNotOnPage6',
+      code: LossCode.EmergencyNotOnPage6,
       ...(opened && {
         groupIndex: opened.groupIndex,
         checklistIndex: opened.checklistIndex,

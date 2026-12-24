@@ -3,12 +3,18 @@ import { z } from 'zod';
 import { memoryMarkerSchema } from '@/schemas/checklist-text-options.js';
 import { lineSchema } from '@/schemas/line.js';
 
+/** The word that starts a checklist in a `grt` file. GRT's sample file has `LIST`, the HXr guide `CHECKLIST`. */
+export enum GrtKeyword {
+  List = 'LIST',
+  Checklist = 'CHECKLIST',
+}
+
 /** How a checklist file is written. */
 export const writeOptionsSchema = z.strictObject({
   /** The longest line, in characters. One over the format's widest is read as the widest. `garminAce`, `garminPilot` and `foreflight` have no line length and ignore it. */
   width: z.number().int().positive().optional(),
-  /** The word that starts a checklist in a `grt` file. GRT's sample file has `LIST`, the HXr guide `CHECKLIST`. */
-  grtKeyword: z.enum(['LIST', 'CHECKLIST']).optional(),
+  /** `GrtKeyword.List` when not given. */
+  grtKeyword: z.enum(GrtKeyword).optional(),
   /** Returns this many random bytes, for the ids in a `garminPilot` or `foreflight` file and the IV of a `foreflight` file. The platform's random source when not given. */
   randomBytes: z
     .custom<(length: number) => Uint8Array>(

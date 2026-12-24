@@ -1,11 +1,11 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
-import type { ChecklistCategory } from '@/schemas/checklist-group.js';
+import { Category } from '@/schemas/checklist-group.js';
 
 /** What a checklist's title says of the group it belongs to. */
 export interface GroupInTitle {
   /** Undefined when the title names no group. */
   groupTitle: string | undefined;
-  category: ChecklistCategory;
+  category: Category;
   title: string;
 }
 
@@ -15,12 +15,12 @@ export function findGroupInTitle(whole: string): GroupInTitle {
     /^(.*?\S): (\S.*)$/u.exec(whole) ?? [];
   const category = findCategoryInTitle(groupTitle);
   return category !== undefined &&
-    category !== 'normal' &&
+    category !== Category.Normal &&
     findCategoryInTitle(title) !== category
     ? { groupTitle, category, title }
     : {
         groupTitle: undefined,
-        category: findCategoryInTitle(whole) ?? 'normal',
+        category: findCategoryInTitle(whole) ?? Category.Normal,
         title: whole,
       };
 }

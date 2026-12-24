@@ -2,19 +2,24 @@ import { formatChklst } from '@/formats/chklst-syntax.js';
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import { renderChecklists } from '@/formats/text-rendering.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
-import type { ChecklistFormat } from '@/schemas/checklist-format.js';
+import {
+  type ChecklistFormat,
+  Destination,
+  Format,
+} from '@/schemas/checklist-format.js';
+import { ItemType } from '@/schemas/checklist-item.js';
 import type { WriteOptions } from '@/schemas/format-options.js';
 
 /** Dynon SkyView. 31 characters fit a 40% page and 40 a 50% page. */
 export const dynonSkyviewFormat: ChecklistFormat = {
-  id: 'dynonSkyview',
-  destination: 'aircraft',
+  id: Format.DynonSkyview,
+  destination: Destination.Aircraft,
   extension: '.txt',
   fileName: 'CHECKLIST.txt',
   metadataFields: [],
   carriesGroups: false,
   carriesEmptyChecklists: true,
-  itemTypes: ['challenge', 'blank'],
+  itemTypes: [ItemType.Challenge, ItemType.Blank],
   carriesIndent: false,
   carriesCentering: false,
   carriesMemory: false,

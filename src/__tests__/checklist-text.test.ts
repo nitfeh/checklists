@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  type ChecklistCategory,
+  Category,
   type ChecklistFile,
   type ChecklistItem,
   type ChecklistTextOptions,
+  ItemType,
+  LossCode,
+  Severity,
+  TextCode,
   checklistFileSchema,
   formatChecklistText,
   memoryMarkerSchema,
@@ -36,33 +40,45 @@ const sampleFile: ChecklistFile = {
   groups: [
     {
       title: 'Normal',
-      category: 'normal',
+      category: Category.Normal,
       checklists: [
         {
           title: 'Before takeoff',
           items: [
-            { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
             {
-              type: 'challenge',
+              type: ItemType.Challenge,
+              challenge: 'Mixture',
+              response: 'RICH',
+            },
+            {
+              type: ItemType.Challenge,
               challenge: 'Carburetor Heat',
               response: 'COLD',
             },
-            { type: 'note', text: 'Check the placard.', indent: 1 },
-            { type: 'challenge', challenge: 'Takeoff briefing' },
+            { type: ItemType.Note, text: 'Check the placard.', indent: 1 },
+            { type: ItemType.Challenge, challenge: 'Takeoff briefing' },
           ],
         },
       ],
     },
     {
       title: 'Emergency',
-      category: 'emergency',
+      category: Category.Emergency,
       checklists: [
         {
           title: 'Electrical fire',
           items: [
-            { type: 'warning', text: 'Land as soon as possible.' },
-            { type: 'challenge', challenge: 'Battery Switch', response: 'OFF' },
-            { type: 'challenge', challenge: 'Generator', response: 'OFF' },
+            { type: ItemType.Warning, text: 'Land as soon as possible.' },
+            {
+              type: ItemType.Challenge,
+              challenge: 'Battery Switch',
+              response: 'OFF',
+            },
+            {
+              type: ItemType.Challenge,
+              challenge: 'Generator',
+              response: 'OFF',
+            },
           ],
         },
       ],
@@ -87,7 +103,7 @@ function parseItems(lines: string, options?: ChecklistTextOptions) {
 function buildFile(
   items: ChecklistItem[],
   title = 'Normal',
-  category: ChecklistCategory = 'normal',
+  category: Category = Category.Normal,
 ): ChecklistFile {
   return {
     formatVersion: 1,
@@ -139,7 +155,12 @@ describe('parseChecklistText', () => {
       const { file, problems } = parseChecklistText('Tail: N12345\n');
       expect(file.metadata).toEqual({});
       expect(problems).toEqual([
-        { code: 'unknownMetadataKey', severity: 'error', line: 1, column: 1 },
+        {
+          code: TextCode.UnknownMetadataKey,
+          severity: Severity.Error,
+          line: 1,
+          column: 1,
+        },
       ]);
     });
 
@@ -156,7 +177,12 @@ describe('parseChecklistText', () => {
         copyright: 'النادي',
       });
       expect(problems).toEqual([
-        { code: 'unknownMetadataKey', severity: 'error', line: 7, column: 1 },
+        {
+          code: TextCode.UnknownMetadataKey,
+          severity: Severity.Error,
+          line: 7,
+          column: 1,
+        },
       ]);
     });
 
@@ -166,7 +192,7 @@ describe('parseChecklistText', () => {
       );
       expect(file.metadata).toEqual({ makeAndModel: 'Trainer' });
       expect(problems.map(({ code }) => code)).toEqual([
-        'duplicateMetadataKey',
+        TextCode.DuplicateMetadataKey,
       ]);
     });
 
@@ -176,19 +202,34 @@ describe('parseChecklistText', () => {
       );
       expect(file.metadata).toEqual({ makeAndModel: 'Trainer' });
       expect(problems).toEqual([
-        { code: 'duplicateMetadataKey', severity: 'error', line: 3, column: 1 },
+        {
+          code: TextCode.DuplicateMetadataKey,
+          severity: Severity.Error,
+          line: 3,
+          column: 1,
+        },
       ]);
     });
 
     it('reports a key with no value', () => {
       expect(parseChecklistText('Aircraft:\n').problems).toEqual([
-        { code: 'missingText', severity: 'error', line: 1, column: 1 },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 1,
+          column: 1,
+        },
       ]);
     });
 
     it('reports any other line before the first heading', () => {
       expect(parseChecklistText('  Mixture .... RICH\n').problems).toEqual([
-        { code: 'itemOutsideChecklist', severity: 'error', line: 1, column: 3 },
+        {
+          code: TextCode.ItemOutsideChecklist,
+          severity: Severity.Error,
+          line: 1,
+          column: 3,
+        },
       ]);
     });
 
@@ -196,7 +237,7 @@ describe('parseChecklistText', () => {
       const { items, problems } = parseItems('Aircraft: Trainer');
       expect(problems).toEqual([]);
       expect(items).toEqual([
-        { type: 'challenge', challenge: 'Aircraft: Trainer' },
+        { type: ItemType.Challenge, challenge: 'Aircraft: Trainer' },
       ]);
     });
   });
@@ -207,10 +248,10 @@ describe('parseChecklistText', () => {
         '# Ground\n# Abnormal procedures\n# EMERGENCY\n# Non-normal\n',
       );
       expect(file.groups.map(({ category }) => category)).toEqual([
-        'normal',
-        'abnormal',
-        'emergency',
-        'abnormal',
+        Category.Normal,
+        Category.Abnormal,
+        Category.Emergency,
+        Category.Abnormal,
       ]);
     });
 
@@ -222,9 +263,9 @@ describe('parseChecklistText', () => {
       expect(
         file.groups.map(({ title, category }) => [title, category]),
       ).toEqual([
-        ['Engine failures', 'emergency'],
-        ['Ground', 'abnormal'],
-        ['Emergency', 'normal'],
+        ['Engine failures', Category.Emergency],
+        ['Ground', Category.Abnormal],
+        ['Emergency', Category.Normal],
       ]);
     });
 
@@ -236,12 +277,12 @@ describe('parseChecklistText', () => {
       expect(
         file.groups.map(({ title, category }) => [title, category]),
       ).toEqual([
-        ['الطوارئ', 'emergency'],
-        ['المحرك', 'emergency'],
-        ['المحرك', 'abnormal'],
-        ['الطوارئ', 'normal'],
-        ['المحرك', 'emergency'],
-        ['Engine', 'emergency'],
+        ['الطوارئ', Category.Emergency],
+        ['المحرك', Category.Emergency],
+        ['المحرك', Category.Abnormal],
+        ['الطوارئ', Category.Normal],
+        ['المحرك', Category.Emergency],
+        ['Engine', Category.Emergency],
       ]);
     });
 
@@ -250,24 +291,29 @@ describe('parseChecklistText', () => {
         '# المحرك {حالات الطوارئ}\n# Engine {emergency normal}\n# Engine {}\n',
       );
       expect(file.groups.map(({ category }) => category)).toEqual([
-        'normal',
-        'normal',
-        'normal',
+        Category.Normal,
+        Category.Normal,
+        Category.Normal,
       ]);
       expect(problems.map(({ code }) => code)).toEqual([
-        'unknownCategory',
-        'unknownCategory',
-        'unknownCategory',
+        TextCode.UnknownCategory,
+        TextCode.UnknownCategory,
+        TextCode.UnknownCategory,
       ]);
     });
 
     it('reports a tag that names no category, at its brace', () => {
       const { file, problems } = parseChecklistText('# Emergency {urgent}\n');
       expect(file.groups).toEqual([
-        { title: 'Emergency', category: 'emergency', checklists: [] },
+        { title: 'Emergency', category: Category.Emergency, checklists: [] },
       ]);
       expect(problems).toEqual([
-        { code: 'unknownCategory', severity: 'error', line: 1, column: 13 },
+        {
+          code: TextCode.UnknownCategory,
+          severity: Severity.Error,
+          line: 1,
+          column: 13,
+        },
       ]);
     });
 
@@ -275,7 +321,11 @@ describe('parseChecklistText', () => {
       const { file, problems } = parseChecklistText('# Ground \\{emergency}\n');
       expect(problems).toEqual([]);
       expect(file.groups).toEqual([
-        { title: 'Ground {emergency}', category: 'emergency', checklists: [] },
+        {
+          title: 'Ground {emergency}',
+          category: Category.Emergency,
+          checklists: [],
+        },
       ]);
     });
 
@@ -284,12 +334,27 @@ describe('parseChecklistText', () => {
         '#\n# {emergency}\n# Normal\n##\n',
       );
       expect(file.groups).toEqual([
-        { title: 'Normal', category: 'normal', checklists: [] },
+        { title: 'Normal', category: Category.Normal, checklists: [] },
       ]);
       expect(problems).toEqual([
-        { code: 'missingText', severity: 'error', line: 1, column: 1 },
-        { code: 'missingText', severity: 'error', line: 2, column: 1 },
-        { code: 'missingText', severity: 'error', line: 4, column: 1 },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 1,
+          column: 1,
+        },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 2,
+          column: 1,
+        },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 4,
+          column: 1,
+        },
       ]);
     });
 
@@ -300,12 +365,17 @@ describe('parseChecklistText', () => {
       expect(file.groups).toEqual([]);
       expect(problems).toEqual([
         {
-          code: 'checklistOutsideGroup',
-          severity: 'error',
+          code: TextCode.ChecklistOutsideGroup,
+          severity: Severity.Error,
           line: 1,
           column: 1,
         },
-        { code: 'itemOutsideChecklist', severity: 'error', line: 2, column: 1 },
+        {
+          code: TextCode.ItemOutsideChecklist,
+          severity: Severity.Error,
+          line: 2,
+          column: 1,
+        },
       ]);
     });
 
@@ -314,7 +384,12 @@ describe('parseChecklistText', () => {
         '# Normal\n## Before takeoff\nMixture .... RICH\n# Emergency\nGenerator .... OFF\n',
       );
       expect(problems).toEqual([
-        { code: 'itemOutsideChecklist', severity: 'error', line: 5, column: 1 },
+        {
+          code: TextCode.ItemOutsideChecklist,
+          severity: Severity.Error,
+          line: 5,
+          column: 1,
+        },
       ]);
     });
 
@@ -334,18 +409,18 @@ describe('parseChecklistText', () => {
           'Mixture .... RICH\nMixture .. RICH\nMixture\t........\tRICH\nMixture ....\nMixture',
         ).items,
       ).toEqual([
-        { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
-        { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
-        { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
-        { type: 'challenge', challenge: 'Mixture' },
-        { type: 'challenge', challenge: 'Mixture' },
+        { type: ItemType.Challenge, challenge: 'Mixture', response: 'RICH' },
+        { type: ItemType.Challenge, challenge: 'Mixture', response: 'RICH' },
+        { type: ItemType.Challenge, challenge: 'Mixture', response: 'RICH' },
+        { type: ItemType.Challenge, challenge: 'Mixture' },
+        { type: ItemType.Challenge, challenge: 'Mixture' },
       ]);
     });
 
     it('parts a line at its first leader only', () => {
       expect(parseItems('Flaps .... UP .... then check').items).toEqual([
         {
-          type: 'challenge',
+          type: ItemType.Challenge,
           challenge: 'Flaps',
           response: 'UP .... then check',
         },
@@ -357,10 +432,10 @@ describe('parseChecklistText', () => {
         parseItems('Wait... RICH\nMixture . RICH\nMixture ..RICH\n.. RICH')
           .items,
       ).toEqual([
-        { type: 'challenge', challenge: 'Wait... RICH' },
-        { type: 'challenge', challenge: 'Mixture . RICH' },
-        { type: 'challenge', challenge: 'Mixture ..RICH' },
-        { type: 'challenge', challenge: '.. RICH' },
+        { type: ItemType.Challenge, challenge: 'Wait... RICH' },
+        { type: ItemType.Challenge, challenge: 'Mixture . RICH' },
+        { type: ItemType.Challenge, challenge: 'Mixture ..RICH' },
+        { type: ItemType.Challenge, challenge: '.. RICH' },
       ]);
     });
 
@@ -370,12 +445,12 @@ describe('parseChecklistText', () => {
       );
       expect(problems).toEqual([]);
       expect(items).toEqual([
-        { type: 'title', text: 'Engine' },
-        { type: 'text', text: 'Both magnetos' },
-        { type: 'note', text: 'Check the placard.' },
-        { type: 'caution', text: 'Hot surface.' },
-        { type: 'warning', text: 'Land now.' },
-        { type: 'text', text: 'Close' },
+        { type: ItemType.Title, text: 'Engine' },
+        { type: ItemType.Text, text: 'Both magnetos' },
+        { type: ItemType.Note, text: 'Check the placard.' },
+        { type: ItemType.Caution, text: 'Hot surface.' },
+        { type: ItemType.Warning, text: 'Land now.' },
+        { type: ItemType.Text, text: 'Close' },
       ]);
     });
 
@@ -385,17 +460,17 @@ describe('parseChecklistText', () => {
       );
       expect(problems).toEqual([]);
       expect(items).toEqual([
-        { type: 'warning', text: 'اهبط فورا' },
-        { type: 'caution', text: 'سطح ساخن', indent: 1 },
-        { type: 'note', text: 'انظر اللوحة', centered: true },
-        { type: 'challenge', challenge: 'إنذار: حريق' },
-        { type: 'challenge', challenge: 'التحذير: حريق' },
+        { type: ItemType.Warning, text: 'اهبط فورا' },
+        { type: ItemType.Caution, text: 'سطح ساخن', indent: 1 },
+        { type: ItemType.Note, text: 'انظر اللوحة', centered: true },
+        { type: ItemType.Challenge, challenge: 'إنذار: حريق' },
+        { type: ItemType.Challenge, challenge: 'التحذير: حريق' },
       ]);
     });
 
     it('reads a keyword as one only at the start of a line', () => {
       expect(parseItems('Read the NOTE: twice').items).toEqual([
-        { type: 'challenge', challenge: 'Read the NOTE: twice' },
+        { type: ItemType.Challenge, challenge: 'Read the NOTE: twice' },
       ]);
     });
 
@@ -405,12 +480,42 @@ describe('parseChecklistText', () => {
       );
       expect(items).toEqual([]);
       expect(problems).toEqual([
-        { code: 'missingText', severity: 'error', line: 3, column: 1 },
-        { code: 'missingText', severity: 'error', line: 4, column: 1 },
-        { code: 'missingText', severity: 'error', line: 5, column: 1 },
-        { code: 'missingText', severity: 'error', line: 6, column: 3 },
-        { code: 'missingText', severity: 'error', line: 7, column: 1 },
-        { code: 'missingText', severity: 'error', line: 8, column: 4 },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 3,
+          column: 1,
+        },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 4,
+          column: 1,
+        },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 5,
+          column: 1,
+        },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 6,
+          column: 3,
+        },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 7,
+          column: 1,
+        },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 8,
+          column: 4,
+        },
       ]);
     });
 
@@ -418,14 +523,24 @@ describe('parseChecklistText', () => {
       const { items, problems } = parseItems('#### Engine\n  ##### Engine');
       expect(items).toEqual([]);
       expect(problems).toEqual([
-        { code: 'headingTooDeep', severity: 'error', line: 3, column: 1 },
-        { code: 'headingTooDeep', severity: 'error', line: 4, column: 3 },
+        {
+          code: TextCode.HeadingTooDeep,
+          severity: Severity.Error,
+          line: 3,
+          column: 1,
+        },
+        {
+          code: TextCode.HeadingTooDeep,
+          severity: Severity.Error,
+          line: 4,
+          column: 3,
+        },
       ]);
     });
 
     it('reads a line that starts with # and no space as a challenge', () => {
       expect(parseItems('#2 engine .... OFF').items).toEqual([
-        { type: 'challenge', challenge: '#2 engine', response: 'OFF' },
+        { type: ItemType.Challenge, challenge: '#2 engine', response: 'OFF' },
       ]);
     });
   });
@@ -433,12 +548,12 @@ describe('parseChecklistText', () => {
   describe('blank items', () => {
     it('reads each empty line between two items as a blank item', () => {
       expect(parseItems('Mixture\n\nGenerator\n\n   \nFlaps').items).toEqual([
-        { type: 'challenge', challenge: 'Mixture' },
-        { type: 'blank' },
-        { type: 'challenge', challenge: 'Generator' },
-        { type: 'blank' },
-        { type: 'blank' },
-        { type: 'challenge', challenge: 'Flaps' },
+        { type: ItemType.Challenge, challenge: 'Mixture' },
+        { type: ItemType.Blank },
+        { type: ItemType.Challenge, challenge: 'Generator' },
+        { type: ItemType.Blank },
+        { type: ItemType.Blank },
+        { type: ItemType.Challenge, challenge: 'Flaps' },
       ]);
     });
 
@@ -447,26 +562,32 @@ describe('parseChecklistText', () => {
         '# Normal\n\n## One\n\n\nMixture\n\n\n## Two\n\nFlaps\n\n',
       );
       expect(file.groups[0]?.checklists).toEqual([
-        { title: 'One', items: [{ type: 'challenge', challenge: 'Mixture' }] },
-        { title: 'Two', items: [{ type: 'challenge', challenge: 'Flaps' }] },
+        {
+          title: 'One',
+          items: [{ type: ItemType.Challenge, challenge: 'Mixture' }],
+        },
+        {
+          title: 'Two',
+          items: [{ type: ItemType.Challenge, challenge: 'Flaps' }],
+        },
       ]);
     });
 
     it('reads --- as a blank item anywhere', () => {
       expect(parseItems('---\nMixture\n-----\n  ---').items).toEqual([
-        { type: 'blank' },
-        { type: 'challenge', challenge: 'Mixture' },
-        { type: 'blank' },
-        { type: 'blank' },
+        { type: ItemType.Blank },
+        { type: ItemType.Challenge, challenge: 'Mixture' },
+        { type: ItemType.Blank },
+        { type: ItemType.Blank },
       ]);
     });
 
     it('keeps the empty lines around a line it could not read', () => {
       const { items, problems } = parseItems('Mixture\n\nNOTE:\nFlaps');
       expect(items).toEqual([
-        { type: 'challenge', challenge: 'Mixture' },
-        { type: 'blank' },
-        { type: 'challenge', challenge: 'Flaps' },
+        { type: ItemType.Challenge, challenge: 'Mixture' },
+        { type: ItemType.Blank },
+        { type: ItemType.Challenge, challenge: 'Flaps' },
       ]);
       expect(problems).toHaveLength(1);
     });
@@ -479,25 +600,35 @@ describe('parseChecklistText', () => {
       );
       expect(problems).toEqual([]);
       expect(items).toEqual([
-        { type: 'challenge', challenge: 'Mixture' },
-        { type: 'challenge', challenge: 'Mixture', indent: 1 },
-        { type: 'note', text: 'One', indent: 2 },
-        { type: 'text', text: 'Two', indent: 3 },
-        { type: 'title', text: 'Three', indent: 4 },
-        { type: 'challenge', challenge: 'Mixture', indent: 1 },
-        { type: 'challenge', challenge: 'Mixture', indent: 2 },
+        { type: ItemType.Challenge, challenge: 'Mixture' },
+        { type: ItemType.Challenge, challenge: 'Mixture', indent: 1 },
+        { type: ItemType.Note, text: 'One', indent: 2 },
+        { type: ItemType.Text, text: 'Two', indent: 3 },
+        { type: ItemType.Title, text: 'Three', indent: 4 },
+        { type: ItemType.Challenge, challenge: 'Mixture', indent: 1 },
+        { type: ItemType.Challenge, challenge: 'Mixture', indent: 2 },
       ]);
     });
 
     it('reads an odd number of spaces as the level below, with a warning', () => {
       const { items, problems } = parseItems(' Mixture\n   Mixture');
       expect(items).toEqual([
-        { type: 'challenge', challenge: 'Mixture' },
-        { type: 'challenge', challenge: 'Mixture', indent: 1 },
+        { type: ItemType.Challenge, challenge: 'Mixture' },
+        { type: ItemType.Challenge, challenge: 'Mixture', indent: 1 },
       ]);
       expect(problems).toEqual([
-        { code: 'unevenIndent', severity: 'warning', line: 3, column: 1 },
-        { code: 'unevenIndent', severity: 'warning', line: 4, column: 1 },
+        {
+          code: TextCode.UnevenIndent,
+          severity: Severity.Warning,
+          line: 3,
+          column: 1,
+        },
+        {
+          code: TextCode.UnevenIndent,
+          severity: Severity.Warning,
+          line: 4,
+          column: 1,
+        },
       ]);
       expect(parseChecklistText('# N\n## L\n Mixture').hasErrors).toBe(false);
     });
@@ -506,7 +637,12 @@ describe('parseChecklistText', () => {
       const { items, problems } = parseItems('          Mixture');
       expect(items).toEqual([]);
       expect(problems).toEqual([
-        { code: 'indentTooDeep', severity: 'error', line: 3, column: 1 },
+        {
+          code: TextCode.IndentTooDeep,
+          severity: Severity.Error,
+          line: 3,
+          column: 1,
+        },
       ]);
     });
 
@@ -516,16 +652,16 @@ describe('parseChecklistText', () => {
       );
       expect(problems).toEqual([]);
       expect(items).toEqual([
-        { type: 'challenge', challenge: 'Mixture', centered: true },
+        { type: ItemType.Challenge, challenge: 'Mixture', centered: true },
         {
-          type: 'challenge',
+          type: ItemType.Challenge,
           challenge: 'Mixture',
           response: 'RICH',
           centered: true,
         },
-        { type: 'title', text: 'Engine', centered: true },
-        { type: 'warning', text: 'Land now.', centered: true },
-        { type: 'text', text: 'Both', centered: true },
+        { type: ItemType.Title, text: 'Engine', centered: true },
+        { type: ItemType.Warning, text: 'Land now.', centered: true },
+        { type: ItemType.Text, text: 'Both', centered: true },
       ]);
     });
 
@@ -533,14 +669,14 @@ describe('parseChecklistText', () => {
       const { items, problems } = parseItems('            -> Mixture <-');
       expect(problems).toEqual([]);
       expect(items).toEqual([
-        { type: 'challenge', challenge: 'Mixture', centered: true },
+        { type: ItemType.Challenge, challenge: 'Mixture', centered: true },
       ]);
     });
 
     it('reads a line with only one of the two marks as a challenge', () => {
       expect(parseItems('-> Mixture\nMixture <-').items).toEqual([
-        { type: 'challenge', challenge: '-> Mixture' },
-        { type: 'challenge', challenge: 'Mixture <-' },
+        { type: ItemType.Challenge, challenge: '-> Mixture' },
+        { type: ItemType.Challenge, challenge: 'Mixture <-' },
       ]);
     });
 
@@ -550,9 +686,24 @@ describe('parseChecklistText', () => {
       );
       expect(items).toEqual([]);
       expect(problems).toEqual([
-        { code: 'centeredHeading', severity: 'error', line: 3, column: 4 },
-        { code: 'centeredHeading', severity: 'error', line: 4, column: 4 },
-        { code: 'headingTooDeep', severity: 'error', line: 5, column: 4 },
+        {
+          code: TextCode.CenteredHeading,
+          severity: Severity.Error,
+          line: 3,
+          column: 4,
+        },
+        {
+          code: TextCode.CenteredHeading,
+          severity: Severity.Error,
+          line: 4,
+          column: 4,
+        },
+        {
+          code: TextCode.HeadingTooDeep,
+          severity: Severity.Error,
+          line: 5,
+          column: 4,
+        },
       ]);
     });
   });
@@ -563,14 +714,19 @@ describe('parseChecklistText', () => {
         parseItems('! Mixture .... IDLE CUTOFF\n  !Fuel\n-> ! Master <-').items,
       ).toEqual([
         {
-          type: 'challenge',
+          type: ItemType.Challenge,
           challenge: 'Mixture',
           response: 'IDLE CUTOFF',
           memory: true,
         },
-        { type: 'challenge', challenge: 'Fuel', memory: true, indent: 1 },
         {
-          type: 'challenge',
+          type: ItemType.Challenge,
+          challenge: 'Fuel',
+          memory: true,
+          indent: 1,
+        },
+        {
+          type: ItemType.Challenge,
           challenge: 'Master',
           memory: true,
           centered: true,
@@ -585,12 +741,12 @@ describe('parseChecklistText', () => {
         }).items,
       ).toEqual([
         {
-          type: 'challenge',
+          type: ItemType.Challenge,
           challenge: 'Mixture',
           response: 'IDLE',
           memory: true,
         },
-        { type: 'challenge', challenge: '! Fuel' },
+        { type: ItemType.Challenge, challenge: '! Fuel' },
       ]);
     });
 
@@ -598,20 +754,25 @@ describe('parseChecklistText', () => {
       expect(
         parseItems('M Mixture\nMaster', { memoryMarker: 'M' }).items,
       ).toEqual([
-        { type: 'challenge', challenge: 'Mixture', memory: true },
-        { type: 'challenge', challenge: 'Master' },
+        { type: ItemType.Challenge, challenge: 'Mixture', memory: true },
+        { type: ItemType.Challenge, challenge: 'Master' },
       ]);
     });
 
     it('reads no memory items with an empty marker', () => {
       expect(parseItems('! Mixture', { memoryMarker: '' }).items).toEqual([
-        { type: 'challenge', challenge: '! Mixture' },
+        { type: ItemType.Challenge, challenge: '! Mixture' },
       ]);
     });
 
     it('reports a marker with nothing after it', () => {
       expect(parseItems('Fuel\n  !  ').problems).toEqual([
-        { code: 'missingText', severity: 'error', line: 4, column: 4 },
+        {
+          code: TextCode.MissingText,
+          severity: Severity.Error,
+          line: 4,
+          column: 4,
+        },
       ]);
     });
   });
@@ -623,17 +784,17 @@ describe('parseChecklistText', () => {
       );
       expect(problems).toEqual([]);
       expect(items).toEqual([
-        { type: 'challenge', challenge: '# Engine' },
-        { type: 'challenge', challenge: '> Both' },
-        { type: 'challenge', challenge: 'NOTE: twice' },
-        { type: 'challenge', challenge: '---' },
-        { type: 'challenge', challenge: '-> Mixture <-' },
+        { type: ItemType.Challenge, challenge: '# Engine' },
+        { type: ItemType.Challenge, challenge: '> Both' },
+        { type: ItemType.Challenge, challenge: 'NOTE: twice' },
+        { type: ItemType.Challenge, challenge: '---' },
+        { type: ItemType.Challenge, challenge: '-> Mixture <-' },
       ]);
     });
 
     it('reads an Arabic keyword after a backslash as part of a challenge', () => {
       expect(parseItems('\\تحذير: مرتين')).toEqual({
-        items: [{ type: 'challenge', challenge: 'تحذير: مرتين' }],
+        items: [{ type: ItemType.Challenge, challenge: 'تحذير: مرتين' }],
         problems: [],
       });
     });
@@ -641,7 +802,7 @@ describe('parseChecklistText', () => {
     it('reads escaped dots as part of the challenge', () => {
       expect(parseItems('Wait \\... then check .... DONE').items).toEqual([
         {
-          type: 'challenge',
+          type: ItemType.Challenge,
           challenge: 'Wait ... then check',
           response: 'DONE',
         },
@@ -650,8 +811,8 @@ describe('parseChecklistText', () => {
 
     it('reads two backslashes as one, and keeps one at the end', () => {
       expect(parseItems('C:\\\\data .... A\\\\B\nPath\\').items).toEqual([
-        { type: 'challenge', challenge: 'C:\\data', response: 'A\\B' },
-        { type: 'challenge', challenge: 'Path\\' },
+        { type: ItemType.Challenge, challenge: 'C:\\data', response: 'A\\B' },
+        { type: ItemType.Challenge, challenge: 'Path\\' },
       ]);
     });
   });
@@ -691,7 +852,9 @@ describe('formatChecklistText', () => {
           makeAndModel: 'Trainer',
           name: 'Club checklist',
         },
-        groups: [{ title: 'Normal', category: 'normal', checklists: [] }],
+        groups: [
+          { title: 'Normal', category: Category.Normal, checklists: [] },
+        ],
       }),
     ).toBe(
       'Name: Club checklist\nAircraft: Trainer\nRegistration: N12345\nDescription: Revision 2\nManufacturer: Maker\nCopyright: Club\n\n# Normal\n',
@@ -701,7 +864,7 @@ describe('formatChecklistText', () => {
   it('writes an empty line before each heading but the first checklist of a group', () => {
     const list = (title: string) => ({
       title,
-      items: [{ type: 'challenge' as const, challenge: 'Mixture' }],
+      items: [{ type: ItemType.Challenge as const, challenge: 'Mixture' }],
     });
     expect(
       formatText({
@@ -710,45 +873,45 @@ describe('formatChecklistText', () => {
         groups: [
           {
             title: 'Normal',
-            category: 'normal',
+            category: Category.Normal,
             checklists: [list('One'), list('Two')],
           },
-          { title: 'Emergency', category: 'emergency', checklists: [] },
+          { title: 'Emergency', category: Category.Emergency, checklists: [] },
         ],
       }),
     ).toBe('# Normal\n## One\nMixture\n\n## Two\nMixture\n\n# Emergency\n');
   });
 
   it('writes a tag only when the title names another category', () => {
-    const write = (title: string, category: ChecklistCategory) =>
+    const write = (title: string, category: Category) =>
       formatText({
         formatVersion: 1,
         metadata: {},
         groups: [{ title, category, checklists: [] }],
       });
-    expect(write('Ground', 'normal')).toBe('# Ground\n');
-    expect(write('Emergency', 'emergency')).toBe('# Emergency\n');
-    expect(write('Ground', 'emergency')).toBe('# Ground {emergency}\n');
-    expect(write('Emergency', 'normal')).toBe('# Emergency {normal}\n');
-    expect(write('Ground {abnormal}', 'normal')).toBe(
+    expect(write('Ground', Category.Normal)).toBe('# Ground\n');
+    expect(write('Emergency', Category.Emergency)).toBe('# Emergency\n');
+    expect(write('Ground', Category.Emergency)).toBe('# Ground {emergency}\n');
+    expect(write('Emergency', Category.Normal)).toBe('# Emergency {normal}\n');
+    expect(write('Ground {abnormal}', Category.Normal)).toBe(
       '# Ground \\{abnormal} {normal}\n',
     );
-    expect(write('Ground {x}', 'normal')).toBe('# Ground \\{x}\n');
+    expect(write('Ground {x}', Category.Normal)).toBe('# Ground \\{x}\n');
   });
 
   it('ends the leaders of a checklist in one column, four dots at least', () => {
     expect(
       formatText(
         buildFile([
-          { type: 'challenge', challenge: 'A', response: 'ON' },
+          { type: ItemType.Challenge, challenge: 'A', response: 'ON' },
           {
-            type: 'challenge',
+            type: ItemType.Challenge,
             challenge: 'Abcdef',
             response: 'OFF',
             indent: 1,
           },
-          { type: 'challenge', challenge: 'Abc' },
-          { type: 'challenge', challenge: 'Abc', response: 'SET' },
+          { type: ItemType.Challenge, challenge: 'Abc' },
+          { type: ItemType.Challenge, challenge: 'Abc', response: 'SET' },
         ]),
       ),
     ).toBe(
@@ -761,8 +924,8 @@ describe('formatChecklistText', () => {
     expect(
       formatText(
         buildFile([
-          { type: 'challenge', challenge: long, response: 'ON' },
-          { type: 'challenge', challenge: 'Abc', response: 'OFF' },
+          { type: ItemType.Challenge, challenge: long, response: 'ON' },
+          { type: ItemType.Challenge, challenge: 'Abc', response: 'OFF' },
         ]),
       ),
     ).toBe(`# Normal\n## List\n${long} .... ON\nAbc .... OFF\n`);
@@ -772,14 +935,14 @@ describe('formatChecklistText', () => {
     expect(
       formatText(
         buildFile([
-          { type: 'title', text: 'Engine' },
-          { type: 'text', text: 'Both magnetos', indent: 2 },
-          { type: 'note', text: 'Check the placard.' },
-          { type: 'caution', text: 'Hot surface.' },
-          { type: 'warning', text: 'Land now.', centered: true },
-          { type: 'challenge', challenge: 'Mixture', centered: true },
+          { type: ItemType.Title, text: 'Engine' },
+          { type: ItemType.Text, text: 'Both magnetos', indent: 2 },
+          { type: ItemType.Note, text: 'Check the placard.' },
+          { type: ItemType.Caution, text: 'Hot surface.' },
+          { type: ItemType.Warning, text: 'Land now.', centered: true },
+          { type: ItemType.Challenge, challenge: 'Mixture', centered: true },
           {
-            type: 'challenge',
+            type: ItemType.Challenge,
             challenge: 'Mixture',
             response: 'RICH',
             centered: true,
@@ -792,8 +955,11 @@ describe('formatChecklistText', () => {
   });
 
   it('writes a blank item as an empty line, and as --- first or last', () => {
-    const mixture: ChecklistItem = { type: 'challenge', challenge: 'Mixture' };
-    const blank: ChecklistItem = { type: 'blank' };
+    const mixture: ChecklistItem = {
+      type: ItemType.Challenge,
+      challenge: 'Mixture',
+    };
+    const blank: ChecklistItem = { type: ItemType.Blank };
     expect(
       formatText(buildFile([blank, blank, mixture, blank, mixture, blank])),
     ).toBe('# Normal\n## List\n---\n\nMixture\n\nMixture\n---\n');
@@ -804,14 +970,18 @@ describe('formatChecklistText', () => {
     expect(
       formatText(
         buildFile([
-          { type: 'challenge', challenge: '# Engine' },
-          { type: 'challenge', challenge: 'Note: twice' },
-          { type: 'challenge', challenge: '---' },
-          { type: 'challenge', challenge: '-> Mixture <-' },
-          { type: 'challenge', challenge: 'Wait ... then', response: 'A .. B' },
-          { type: 'challenge', challenge: 'Wait ..' },
-          { type: 'challenge', challenge: 'C:\\data' },
-          { type: 'note', text: 'A .. B' },
+          { type: ItemType.Challenge, challenge: '# Engine' },
+          { type: ItemType.Challenge, challenge: 'Note: twice' },
+          { type: ItemType.Challenge, challenge: '---' },
+          { type: ItemType.Challenge, challenge: '-> Mixture <-' },
+          {
+            type: ItemType.Challenge,
+            challenge: 'Wait ... then',
+            response: 'A .. B',
+          },
+          { type: ItemType.Challenge, challenge: 'Wait ..' },
+          { type: ItemType.Challenge, challenge: 'C:\\data' },
+          { type: ItemType.Note, text: 'A .. B' },
         ]),
       ),
     ).toBe(
@@ -825,9 +995,9 @@ describe('formatChecklistText with Arabic words', () => {
     expect(
       formatText(
         buildFile([
-          { type: 'challenge', challenge: 'تحذير: مرتين' },
-          { type: 'challenge', challenge: 'مُلاحظة : مرتين' },
-          { type: 'challenge', challenge: 'إنذار: مرتين' },
+          { type: ItemType.Challenge, challenge: 'تحذير: مرتين' },
+          { type: ItemType.Challenge, challenge: 'مُلاحظة : مرتين' },
+          { type: ItemType.Challenge, challenge: 'إنذار: مرتين' },
         ]),
       ),
     ).toBe(
@@ -836,10 +1006,10 @@ describe('formatChecklistText with Arabic words', () => {
   });
 
   it('writes no tag for a group whose title names its category', () => {
-    expect(formatText(buildFile([], 'الطوارئ', 'emergency'))).toBe(
+    expect(formatText(buildFile([], 'الطوارئ', Category.Emergency))).toBe(
       '# الطوارئ\n## List\n',
     );
-    expect(formatText(buildFile([], 'الطوارئ', 'normal'))).toBe(
+    expect(formatText(buildFile([], 'الطوارئ', Category.Normal))).toBe(
       '# الطوارئ {normal}\n## List\n',
     );
   });
@@ -847,9 +1017,19 @@ describe('formatChecklistText with Arabic words', () => {
 
 describe('formatChecklistText with memory items', () => {
   const items: ChecklistItem[] = [
-    { type: 'challenge', challenge: 'Mixture', response: 'IDLE', memory: true },
-    { type: 'challenge', challenge: '! Fuel', indent: 1 },
-    { type: 'challenge', challenge: 'Master', memory: true, centered: true },
+    {
+      type: ItemType.Challenge,
+      challenge: 'Mixture',
+      response: 'IDLE',
+      memory: true,
+    },
+    { type: ItemType.Challenge, challenge: '! Fuel', indent: 1 },
+    {
+      type: ItemType.Challenge,
+      challenge: 'Master',
+      memory: true,
+      centered: true,
+    },
   ];
 
   it('writes ! before a memory item and escapes a challenge that starts with it', () => {
@@ -871,13 +1051,13 @@ describe('formatChecklistText with memory items', () => {
         text: '# Normal\n## List\nMixture .... IDLE\n  ! Fuel\n-> Master <-\n',
         losses: [
           {
-            code: 'memoryLeftOut',
+            code: LossCode.MemoryLeftOut,
             groupIndex: 0,
             checklistIndex: 0,
             itemIndex: 0,
           },
           {
-            code: 'memoryLeftOut',
+            code: LossCode.MemoryLeftOut,
             groupIndex: 0,
             checklistIndex: 0,
             itemIndex: 2,
@@ -891,7 +1071,9 @@ describe('formatChecklistText with memory items', () => {
 describe('formatChecklistText with ids and origins', () => {
   it('leaves them out and reports each, in the file’s order', () => {
     const shared: ChecklistFile = {
-      ...buildFile([{ type: 'challenge', challenge: 'Mixture', memory: true }]),
+      ...buildFile([
+        { type: ItemType.Challenge, challenge: 'Mixture', memory: true },
+      ]),
       id: 'club',
     };
     const [group] = shared.groups;
@@ -900,7 +1082,7 @@ describe('formatChecklistText with ids and origins', () => {
       groups: [
         {
           title: 'Normal',
-          category: 'normal',
+          category: Category.Normal,
           checklists: [
             {
               ...group?.checklists[0],
@@ -923,10 +1105,15 @@ describe('formatChecklistText with ids and origins', () => {
     const { text, losses } = formatChecklistText(file, { memoryMarker: '' });
     expect(text).toBe('# Normal\n## List\nMixture\n');
     expect(losses).toEqual([
-      { code: 'idLeftOut' },
-      { code: 'idLeftOut', groupIndex: 0, checklistIndex: 0 },
-      { code: 'originLeftOut', groupIndex: 0, checklistIndex: 0 },
-      { code: 'memoryLeftOut', groupIndex: 0, checklistIndex: 0, itemIndex: 0 },
+      { code: LossCode.IdLeftOut },
+      { code: LossCode.IdLeftOut, groupIndex: 0, checklistIndex: 0 },
+      { code: LossCode.OriginLeftOut, groupIndex: 0, checklistIndex: 0 },
+      {
+        code: LossCode.MemoryLeftOut,
+        groupIndex: 0,
+        checklistIndex: 0,
+        itemIndex: 0,
+      },
     ]);
   });
 });
@@ -1009,7 +1196,7 @@ describe('formatChecklistText, then parseChecklistText', () => {
     ':',
     'Name: ',
     'Emergency',
-    'normal',
+    Category.Normal,
     'non-normal',
     'تحذير:',
     'تَنبيه :',
@@ -1053,21 +1240,21 @@ describe('formatChecklistText, then parseChecklistText', () => {
     const buildMemory = () => (random() < 0.3 ? { memory: true as const } : {});
     const buildItem = (): ChecklistItem => {
       const type = pick([
-        'challenge',
-        'challenge',
+        ItemType.Challenge,
+        ItemType.Challenge,
         'response',
         'response',
-        'title',
-        'text',
-        'note',
-        'caution',
-        'warning',
-        'blank',
+        ItemType.Title,
+        ItemType.Text,
+        ItemType.Note,
+        ItemType.Caution,
+        ItemType.Warning,
+        ItemType.Blank,
       ] as const);
       switch (type) {
-        case 'blank':
+        case ItemType.Blank:
           return { type };
-        case 'challenge':
+        case ItemType.Challenge:
           return {
             type,
             challenge: buildLine(),
@@ -1076,7 +1263,7 @@ describe('formatChecklistText, then parseChecklistText', () => {
           };
         case 'response':
           return {
-            type: 'challenge',
+            type: ItemType.Challenge,
             challenge: buildLine(),
             response: buildLine(),
             ...buildMemory(),
@@ -1101,7 +1288,11 @@ describe('formatChecklistText, then parseChecklistText', () => {
       },
       groups: buildList(3, () => ({
         title: buildLine(),
-        category: pick(['normal', 'abnormal', 'emergency'] as const),
+        category: pick([
+          Category.Normal,
+          Category.Abnormal,
+          Category.Emergency,
+        ]),
         checklists: buildList(3, () => ({
           title: buildLine(),
           items: buildList(8, buildItem),

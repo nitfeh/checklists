@@ -1,16 +1,22 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import {
+  Category,
   type Checklist,
   type ChecklistFile,
-  type ChecklistFormatId,
   type ChecklistGroup,
   type ChecklistItem,
+  Destination,
+  Format,
+  GrtKeyword,
+  ItemType,
+  LossCode,
   type WriteOptions,
+  WriteStatus,
   type WrittenChecklistFile,
-  checklistFormatIdSchema,
   checklistMetadataSchema,
   findExportLosses,
+  formatSchema,
   listFormats,
   parseChecklistText,
   writeChecklistFile,
@@ -45,18 +51,18 @@ function buildFile(...groups: ChecklistGroup[]): ChecklistFile {
 function buildList(items: ChecklistItem[], title = 'List'): ChecklistFile {
   return buildFile({
     title: 'Normal',
-    category: 'normal',
+    category: Category.Normal,
     checklists: [{ title, items }],
   });
 }
 
 async function write(
   file: ChecklistFile,
-  formatId: ChecklistFormatId,
+  formatId: Format,
   options?: WriteOptions,
 ) {
   const result = await writeChecklistFile(file, formatId, options);
-  if (result.status !== 'written') {
+  if (result.status !== WriteStatus.Written) {
     throw new Error(result.status);
   }
   expect(result.losses).toEqual(findExportLosses(file, formatId, options));
@@ -66,7 +72,7 @@ async function write(
 /** The lines written for the items of one checklist, without what stands in front of them. */
 async function writeItems(
   items: ChecklistItem[],
-  formatId: ChecklistFormatId = 'dynonSkyview',
+  formatId: Format = Format.DynonSkyview,
   options?: WriteOptions,
 ) {
   const { text } = await write(buildList(items), formatId, options);
@@ -78,7 +84,7 @@ async function writeItems(
 
 function findCodes(
   file: ChecklistFile,
-  formatId: ChecklistFormatId = 'dynonSkyview',
+  formatId: Format = Format.DynonSkyview,
   options?: WriteOptions,
 ) {
   return findExportLosses(file, formatId, options).map(({ code }) => code);
@@ -86,17 +92,15 @@ function findCodes(
 
 describe('listFormats', () => {
   it('lists every format once', () => {
-    expect(listFormats().map(({ id }) => id)).toEqual(
-      checklistFormatIdSchema.options,
-    );
+    expect(listFormats().map(({ id }) => id)).toEqual(formatSchema.options);
   });
 
   it('tells the apps on an electronic flight bag from the displays in the aircraft', () => {
     expect(
       listFormats()
-        .filter(({ destination }) => destination === 'efb')
+        .filter(({ destination }) => destination === Destination.Efb)
         .map(({ id }) => id),
-    ).toEqual(['garminPilot', 'foreflight']);
+    ).toEqual([Format.GarminPilot, Format.Foreflight]);
   });
 
   it('has the file names and line lengths of the manuals', () => {
@@ -127,7 +131,7 @@ describe('listFormats', () => {
         checklistMetadataSchema
           .keyof()
           .options.filter((field) => !metadataFields.includes(field))
-          .map((field) => ({ code: 'metadataLeftOut', field })),
+          .map((field) => ({ code: LossCode.MetadataLeftOut, field })),
       );
     }
   });
@@ -135,22 +139,22 @@ describe('listFormats', () => {
   it('reports each memory item, since no format marks one', () => {
     const file = buildList([
       {
-        type: 'challenge',
+        type: ItemType.Challenge,
         challenge: 'Mixture',
         response: 'IDLE',
         memory: true,
       },
-      { type: 'challenge', challenge: 'Fuel', response: 'OFF' },
+      { type: ItemType.Challenge, challenge: 'Fuel', response: 'OFF' },
     ]);
     for (const { id, carriesMemory } of listFormats()) {
       expect(carriesMemory).toBe(false);
       expect(
         findExportLosses(file, id).filter(
-          ({ code }) => code === 'memoryLeftOut',
+          ({ code }) => code === LossCode.MemoryLeftOut,
         ),
       ).toEqual([
         {
-          code: 'memoryLeftOut',
+          code: LossCode.MemoryLeftOut,
           groupIndex: 0,
           checklistIndex: 0,
           itemIndex: 0,
@@ -161,7 +165,7 @@ describe('listFormats', () => {
 
   it('reports no id, version or origin, which no format carries', () => {
     const items: ChecklistItem[] = [
-      { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
+      { type: ItemType.Challenge, challenge: 'Mixture', response: 'RICH' },
     ];
     const plain = buildList(items);
     const shared: ChecklistFile = {
@@ -205,7 +209,7 @@ describe('writeOptionsSchema', () => {
 
 describe('writeChecklistFile', () => {
   it('writes the sample for dynonSkyview', async () => {
-    const { text, fileName } = await write(sample, 'dynonSkyview');
+    const { text, fileName } = await write(sample, Format.DynonSkyview);
     expect(fileName).toBe('CHECKLIST.txt');
     expect(text.split('\r\n')).toEqual([
       'CHKLST0.TITLE, Before takeoff',
@@ -225,7 +229,7 @@ describe('writeChecklistFile', () => {
   });
 
   it('writes the sample for afs', async () => {
-    const { text, fileName } = await write(sample, 'afs');
+    const { text, fileName } = await write(sample, Format.Afs);
     expect(fileName).toBe('CHKLST.AFD');
     expect(text).toContain(
       'CHKLST1.LINE1, WARNING: Land as soon as possible.\r\n',
@@ -233,7 +237,7 @@ describe('writeChecklistFile', () => {
   });
 
   it('writes the sample for grt', async () => {
-    const { text, fileName } = await write(sample, 'grt');
+    const { text, fileName } = await write(sample, Format.Grt);
     expect(fileName).toBe('CHECKLIST.txt');
     expect(text.split('\r\n')).toEqual([
       'LIST Before takeoff',
@@ -251,40 +255,46 @@ describe('writeChecklistFile', () => {
   });
 
   it('starts a grt checklist with CHECKLIST when asked', async () => {
-    const { text } = await write(sample, 'grt', { grtKeyword: 'CHECKLIST' });
+    const { text } = await write(sample, Format.Grt, {
+      grtKeyword: GrtKeyword.Checklist,
+    });
     expect(text.startsWith('CHECKLIST Before takeoff\r\n')).toBe(true);
     expect(text).not.toMatch(/^LIST/m);
   });
 
   it('finds every loss of the sample, in order', () => {
-    expect(findExportLosses(sample, 'dynonSkyview')).toEqual([
-      { code: 'metadataLeftOut', field: 'makeAndModel' },
-      { code: 'metadataLeftOut', field: 'registration' },
-      { code: 'groupTitleLeftOut', groupIndex: 0, checklistIndexes: [0] },
+    expect(findExportLosses(sample, Format.DynonSkyview)).toEqual([
+      { code: LossCode.MetadataLeftOut, field: 'makeAndModel' },
+      { code: LossCode.MetadataLeftOut, field: 'registration' },
       {
-        code: 'itemTypeSpelledOut',
+        code: LossCode.GroupTitleLeftOut,
+        groupIndex: 0,
+        checklistIndexes: [0],
+      },
+      {
+        code: LossCode.ItemTypeSpelledOut,
         groupIndex: 0,
         checklistIndex: 0,
         itemIndex: 2,
-        type: 'note',
+        type: ItemType.Note,
       },
       {
-        code: 'indentSpelledOut',
+        code: LossCode.IndentSpelledOut,
         groupIndex: 0,
         checklistIndex: 0,
         itemIndex: 2,
         indent: 1,
       },
-      { code: 'groupTitleJoined', groupIndex: 1, checklistIndexes: [0] },
+      { code: LossCode.GroupTitleJoined, groupIndex: 1, checklistIndexes: [0] },
       {
-        code: 'itemTypeSpelledOut',
+        code: LossCode.ItemTypeSpelledOut,
         groupIndex: 1,
         checklistIndex: 0,
         itemIndex: 0,
-        type: 'warning',
+        type: ItemType.Warning,
       },
       {
-        code: 'lineWrapped',
+        code: LossCode.LineWrapped,
         groupIndex: 1,
         checklistIndex: 0,
         itemIndex: 0,
@@ -294,14 +304,14 @@ describe('writeChecklistFile', () => {
   });
 
   it('makes no file when there is nothing to show', async () => {
-    for (const formatId of checklistFormatIdSchema.options) {
+    for (const formatId of formatSchema.options) {
       await expect(writeChecklistFile(buildFile(), formatId)).resolves.toEqual({
-        status: 'nothingToWrite',
+        status: WriteStatus.NothingToWrite,
         losses: [],
       });
     }
-    expect((await writeChecklistFile(buildList([]), 'grt')).status).toBe(
-      'nothingToWrite',
+    expect((await writeChecklistFile(buildList([]), Format.Grt)).status).toBe(
+      WriteStatus.NothingToWrite,
     );
   });
 
@@ -309,9 +319,9 @@ describe('writeChecklistFile', () => {
     expectTypeOf<WrittenChecklistFile['bytes']>().toEqualTypeOf<
       Uint8Array<ArrayBuffer>
     >();
-    for (const formatId of checklistFormatIdSchema.options) {
+    for (const formatId of formatSchema.options) {
       const written = await writeChecklistFile(sample, formatId);
-      if (written.status !== 'written') {
+      if (written.status !== WriteStatus.Written) {
         throw new Error(formatId);
       }
       const download = new Blob([written.bytes], {
@@ -326,10 +336,10 @@ describe('writeChecklistFile', () => {
   describe('items', () => {
     it('spells out each type', async () => {
       const items: ChecklistItem[] = [
-        { type: 'title', text: 'Run-up' },
-        { type: 'text', text: 'On the holding point' },
-        { type: 'caution', text: 'Prop wash.' },
-        { type: 'challenge', challenge: 'Briefing', centered: true },
+        { type: ItemType.Title, text: 'Run-up' },
+        { type: ItemType.Text, text: 'On the holding point' },
+        { type: ItemType.Caution, text: 'Prop wash.' },
+        { type: ItemType.Challenge, challenge: 'Briefing', centered: true },
       ];
       expect(await writeItems(items)).toEqual([
         '* Run-up *',
@@ -338,10 +348,10 @@ describe('writeChecklistFile', () => {
         'Briefing',
       ]);
       expect(findCodes(buildList(items)).slice(1)).toEqual([
-        'itemTypeSpelledOut',
-        'itemTypeLeftOut',
-        'itemTypeSpelledOut',
-        'centeringLeftOut',
+        LossCode.ItemTypeSpelledOut,
+        LossCode.ItemTypeLeftOut,
+        LossCode.ItemTypeSpelledOut,
+        LossCode.CenteringLeftOut,
       ]);
     });
 
@@ -349,7 +359,7 @@ describe('writeChecklistFile', () => {
       expect(
         await writeItems([
           {
-            type: 'challenge',
+            type: ItemType.Challenge,
             challenge: 'Electric fuel boost pump',
             response: 'CHECK PRESSURE',
           },
@@ -361,7 +371,7 @@ describe('writeChecklistFile', () => {
       expect(
         await writeItems([
           {
-            type: 'challenge',
+            type: ItemType.Challenge,
             challenge: 'Alternate static source knob to',
             response: 'OFF',
           },
@@ -372,26 +382,30 @@ describe('writeChecklistFile', () => {
     it('wraps the deepest item no deeper', async () => {
       expect(
         await writeItems([
-          { type: 'text', text: 'Advise passengers and crew', indent: 4 },
+          {
+            type: ItemType.Text,
+            text: 'Advise passengers and crew',
+            indent: 4,
+          },
         ]),
       ).toEqual(['        Advise passengers and', '        crew']);
     });
 
     it('leaves a blank out of a grt file only', () => {
       const file = buildList([
-        { type: 'challenge', challenge: 'A' },
-        { type: 'blank' },
-        { type: 'challenge', challenge: 'B' },
+        { type: ItemType.Challenge, challenge: 'A' },
+        { type: ItemType.Blank },
+        { type: ItemType.Challenge, challenge: 'B' },
       ]);
-      expect(findCodes(file)).not.toContain('blankLeftOut');
-      expect(findCodes(file, 'afs')).not.toContain('blankLeftOut');
-      expect(findCodes(file, 'grt')).toContain('blankLeftOut');
+      expect(findCodes(file)).not.toContain(LossCode.BlankLeftOut);
+      expect(findCodes(file, Format.Afs)).not.toContain(LossCode.BlankLeftOut);
+      expect(findCodes(file, Format.Grt)).toContain(LossCode.BlankLeftOut);
     });
   });
 
   describe('widths', () => {
     const buildChallenge = (length: number): ChecklistItem[] => [
-      { type: 'challenge', challenge: 'x'.repeat(length) },
+      { type: ItemType.Challenge, challenge: 'x'.repeat(length) },
     ];
 
     it.each([
@@ -402,50 +416,60 @@ describe('writeChecklistFile', () => {
     ])('wraps dynonSkyview, given %s, over %i', async (width, limit) => {
       const options = width === undefined ? {} : { width };
       expect(
-        await writeItems(buildChallenge(limit), 'dynonSkyview', options),
+        await writeItems(buildChallenge(limit), Format.DynonSkyview, options),
       ).toHaveLength(1);
       expect(
-        await writeItems(buildChallenge(limit + 1), 'dynonSkyview', options),
+        await writeItems(
+          buildChallenge(limit + 1),
+          Format.DynonSkyview,
+          options,
+        ),
       ).toHaveLength(2);
     });
 
     it('counts the whole line in the 96 characters of afs', async () => {
       const room = 96 - 'CHKLST0.LINE1, '.length;
-      expect(await writeItems(buildChallenge(room), 'afs')).toHaveLength(1);
-      expect(await writeItems(buildChallenge(room + 1), 'afs')).toHaveLength(2);
+      expect(await writeItems(buildChallenge(room), Format.Afs)).toHaveLength(
+        1,
+      );
+      expect(
+        await writeItems(buildChallenge(room + 1), Format.Afs),
+      ).toHaveLength(2);
     });
 
     it('leaves room for a longer line number in afs', async () => {
       const items: ChecklistItem[] = [
-        ...Array.from({ length: 8 }, (): ChecklistItem => ({ type: 'blank' })),
+        ...Array.from({ length: 8 }, (): ChecklistItem => ({
+          type: ItemType.Blank,
+        })),
         ...buildChallenge(81 + 79),
       ];
-      const { text } = await write(buildList(items), 'afs');
+      const { text } = await write(buildList(items), Format.Afs);
       for (const line of text.split('\r\n')) {
         expect(line.length).toBeLessThanOrEqual(96);
       }
     });
 
     it('wraps grt only to a width it is given', async () => {
-      expect(await writeItems(buildChallenge(300), 'grt')).toHaveLength(1);
+      expect(await writeItems(buildChallenge(300), Format.Grt)).toHaveLength(1);
       expect(
-        await writeItems(buildChallenge(50), 'grt', { width: 49 }),
+        await writeItems(buildChallenge(50), Format.Grt, { width: 49 }),
       ).toHaveLength(2);
     });
 
     it('writes a title over the width whole and reports it', async () => {
       const file = buildList(buildChallenge(1), 'x'.repeat(32));
-      const { text, losses } = await write(file, 'dynonSkyview');
+      const { text, losses } = await write(file, Format.DynonSkyview);
       expect(text).toContain(`CHKLST0.TITLE, ${'x'.repeat(32)}\r\n`);
       expect(losses).toContainEqual({
-        code: 'titleOverWidth',
+        code: LossCode.TitleOverWidth,
         groupIndex: 0,
         checklistIndex: 0,
         length: 32,
         width: 31,
       });
-      expect(findCodes(file, 'dynonSkyview', { width: 40 })).not.toContain(
-        'titleOverWidth',
+      expect(findCodes(file, Format.DynonSkyview, { width: 40 })).not.toContain(
+        LossCode.TitleOverWidth,
       );
     });
   });
@@ -454,23 +478,29 @@ describe('writeChecklistFile', () => {
     it('keeps what dynonSkyview shows and replaces what it does not', async () => {
       expect(
         await writeItems([
-          { type: 'challenge', challenge: 'OAT 5° ½ – “A”' },
-          { type: 'challenge', challenge: 'L|R é µ' },
+          { type: ItemType.Challenge, challenge: 'OAT 5° ½ – “A”' },
+          { type: ItemType.Challenge, challenge: 'L|R é µ' },
         ]),
       ).toEqual(['OAT 5° ½ – “A”', 'L/R e u']);
     });
 
     it('writes no comma in an afs text', async () => {
       const file = buildList(
-        [{ type: 'challenge', challenge: 'Lights, belts', response: '3,000' }],
+        [
+          {
+            type: ItemType.Challenge,
+            challenge: 'Lights, belts',
+            response: '3,000',
+          },
+        ],
         'Taxi, run-up',
       );
-      const { text, losses } = await write(file, 'afs');
+      const { text, losses } = await write(file, Format.Afs);
       expect(text).toBe(
         'CHKLST0.TITLE, Taxi; run-up\r\nCHKLST0.LINE1, Lights; belts - 3 000\r\n',
       );
       expect(losses).toContainEqual({
-        code: 'characterReplaced',
+        code: LossCode.CharacterReplaced,
         groupIndex: 0,
         checklistIndex: 0,
         itemIndex: 0,
@@ -482,10 +512,10 @@ describe('writeChecklistFile', () => {
     });
 
     it('reports a character with no equivalent', async () => {
-      const file = buildList([{ type: 'challenge', challenge: 'خ' }]);
-      const { losses } = await write(file, 'grt');
+      const file = buildList([{ type: ItemType.Challenge, challenge: 'خ' }]);
+      const { losses } = await write(file, Format.Grt);
       expect(losses).toContainEqual({
-        code: 'characterLost',
+        code: LossCode.CharacterLost,
         groupIndex: 0,
         checklistIndex: 0,
         itemIndex: 0,
@@ -495,59 +525,75 @@ describe('writeChecklistFile', () => {
   });
 
   describe('groups', () => {
-    const item: ChecklistItem = { type: 'challenge', challenge: 'A' };
+    const item: ChecklistItem = { type: ItemType.Challenge, challenge: 'A' };
     const buildChecklists = (...titles: string[]): Checklist[] =>
       titles.map((title) => ({ title, items: [item] }));
 
     it('leaves the group out of a title that names its category', async () => {
       const file = buildFile({
         title: 'Emergency',
-        category: 'emergency',
+        category: Category.Emergency,
         checklists: buildChecklists('Emergency landing', 'Fire'),
       });
-      const { text, losses } = await write(file, 'grt');
+      const { text, losses } = await write(file, Format.Grt);
       expect(text.match(/^LIST .*(?=\r)/gm)).toEqual([
         'LIST Emergency landing',
         'LIST Emergency: Fire',
       ]);
       expect(losses).toEqual([
-        { code: 'groupTitleLeftOut', groupIndex: 0, checklistIndexes: [0] },
-        { code: 'groupTitleJoined', groupIndex: 0, checklistIndexes: [1] },
+        {
+          code: LossCode.GroupTitleLeftOut,
+          groupIndex: 0,
+          checklistIndexes: [0],
+        },
+        {
+          code: LossCode.GroupTitleJoined,
+          groupIndex: 0,
+          checklistIndexes: [1],
+        },
       ]);
     });
 
     it('reports a category no title names', () => {
       const file = buildFile({
         title: 'Systems',
-        category: 'abnormal',
+        category: Category.Abnormal,
         checklists: buildChecklists('Flaps'),
       });
-      expect(findExportLosses(file, 'grt')).toContainEqual({
-        code: 'categoryLeftOut',
+      expect(findExportLosses(file, Format.Grt)).toContainEqual({
+        code: LossCode.CategoryLeftOut,
         groupIndex: 0,
-        category: 'abnormal',
+        category: Category.Abnormal,
         checklistIndexes: [0],
       });
     });
 
     it('reports an empty group, and an empty checklist where it is left out', async () => {
       const file = buildFile(
-        { title: 'Ground', category: 'normal', checklists: [] },
+        { title: 'Ground', category: Category.Normal, checklists: [] },
         {
           title: 'Normal',
-          category: 'normal',
+          category: Category.Normal,
           checklists: [{ title: 'Rev. 2', items: [] }, ...buildChecklists('B')],
         },
       );
-      expect(findExportLosses(file, 'grt')).toEqual([
-        { code: 'emptyGroupLeftOut', groupIndex: 0 },
-        { code: 'groupTitleLeftOut', groupIndex: 1, checklistIndexes: [0, 1] },
-        { code: 'emptyChecklistLeftOut', groupIndex: 1, checklistIndex: 0 },
+      expect(findExportLosses(file, Format.Grt)).toEqual([
+        { code: LossCode.EmptyGroupLeftOut, groupIndex: 0 },
+        {
+          code: LossCode.GroupTitleLeftOut,
+          groupIndex: 1,
+          checklistIndexes: [0, 1],
+        },
+        {
+          code: LossCode.EmptyChecklistLeftOut,
+          groupIndex: 1,
+          checklistIndex: 0,
+        },
       ]);
-      expect((await write(file, 'dynonSkyview')).text).toBe(
+      expect((await write(file, Format.DynonSkyview)).text).toBe(
         'CHKLST0.TITLE, Rev. 2\r\n\r\nCHKLST1.TITLE, B\r\nCHKLST1.LINE1, A\r\n',
       );
-      expect((await write(file, 'afs')).text).toBe(
+      expect((await write(file, Format.Afs)).text).toBe(
         'CHKLST0.TITLE, Rev. 2\r\nCHKLST0.LINE1,\r\n\r\nCHKLST1.TITLE, B\r\nCHKLST1.LINE1, A\r\n',
       );
     });
@@ -555,30 +601,34 @@ describe('writeChecklistFile', () => {
     it('reports the sixth afs checklist when it is not an emergency one', () => {
       const normal: ChecklistGroup = {
         title: 'Normal',
-        category: 'normal',
+        category: Category.Normal,
         checklists: buildChecklists('1', '2', '3', '4', '5'),
       };
       const emergency: ChecklistGroup = {
         title: 'Emergency',
-        category: 'emergency',
+        category: Category.Emergency,
         checklists: buildChecklists('Fire'),
       };
       const sixth = { ...normal, checklists: buildChecklists('6') };
       const findPageLoss = (
         file: ChecklistFile,
-        formatId: ChecklistFormatId = 'afs',
+        formatId: Format = Format.Afs,
       ) =>
         findExportLosses(file, formatId).filter(
-          ({ code }) => code === 'emergencyNotOnPage6',
+          ({ code }) => code === LossCode.EmergencyNotOnPage6,
         );
       expect(findPageLoss(buildFile(normal, emergency))).toEqual([]);
       expect(findPageLoss(buildFile(normal, sixth, emergency))).toEqual([
-        { code: 'emergencyNotOnPage6', groupIndex: 1, checklistIndex: 0 },
+        {
+          code: LossCode.EmergencyNotOnPage6,
+          groupIndex: 1,
+          checklistIndex: 0,
+        },
       ]);
       expect(findPageLoss(buildFile(normal))).toEqual([
-        { code: 'emergencyNotOnPage6' },
+        { code: LossCode.EmergencyNotOnPage6 },
       ]);
-      expect(findPageLoss(buildFile(normal), 'grt')).toEqual([]);
+      expect(findPageLoss(buildFile(normal), Format.Grt)).toEqual([]);
     });
   });
 });

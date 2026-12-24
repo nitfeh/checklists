@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  type ChecklistFormatId,
-  checklistFormatIdSchema,
+  Format,
+  OwnFormat,
+  WriteStatus,
   detectFormat,
   formatChecklistText,
+  formatSchema,
   parseChecklistText,
   writeChecklistFile,
 } from '@/checklists.js';
@@ -32,11 +34,11 @@ const sample = parseChecklistText(sampleText).file;
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
-async function writeBytes(format: ChecklistFormatId): Promise<Uint8Array> {
+async function writeBytes(format: Format): Promise<Uint8Array> {
   const written = await writeChecklistFile(sample, format, {
     randomBytes: (length) => new Uint8Array(length).fill(7),
   });
-  if (written.status !== 'written') {
+  if (written.status !== WriteStatus.Written) {
     throw new Error(`nothing written for ${format}`);
   }
   return written.bytes;
@@ -47,20 +49,20 @@ const noise = (length: number) =>
   Uint8Array.from({ length }, (_, index) => (index * 37) % 256);
 
 describe('detectFormat', () => {
-  it.each(checklistFormatIdSchema.options.filter((id) => id !== 'afs'))(
+  it.each(formatSchema.options.filter((id) => id !== Format.Afs))(
     'finds %s from its bytes alone',
     async (format) => {
       expect(await detectFormat(await writeBytes(format))).toBe(format);
     },
   );
 
-  it.each(checklistFormatIdSchema.options)(
+  it.each(formatSchema.options)(
     'finds %s from its bytes and the name it is written with',
     async (format) => {
       const written = await writeChecklistFile(sample, format, {
         randomBytes: (length) => new Uint8Array(length).fill(7),
       });
-      if (written.status !== 'written') {
+      if (written.status !== WriteStatus.Written) {
         throw new Error(`nothing written for ${format}`);
       }
       expect(await detectFormat(written.bytes, written.fileName)).toBe(format);
@@ -68,70 +70,74 @@ describe('detectFormat', () => {
   );
 
   it('tells AFS from Dynon SkyView by the name alone', async () => {
-    const bytes = await writeBytes('afs');
-    expect(await detectFormat(bytes, 'CHKLST.AFD')).toBe('afs');
-    expect(await detectFormat(bytes, 'chklst.afd')).toBe('afs');
-    expect(await detectFormat(bytes, 'CHECKLIST.txt')).toBe('dynonSkyview');
-    expect(await detectFormat(bytes)).toBe('dynonSkyview');
+    const bytes = await writeBytes(Format.Afs);
+    expect(await detectFormat(bytes, 'CHKLST.AFD')).toBe(Format.Afs);
+    expect(await detectFormat(bytes, 'chklst.afd')).toBe(Format.Afs);
+    expect(await detectFormat(bytes, 'CHECKLIST.txt')).toBe(
+      Format.DynonSkyview,
+    );
+    expect(await detectFormat(bytes)).toBe(Format.DynonSkyview);
   });
 
   it('passes over comments and empty lines before the first CHKLST line', async () => {
     const bytes = encode(
       '# Our checklists\r\n\r\n# Normal\r\nCHKLST0.TITLE, PRE-FLIGHT\r\n',
     );
-    expect(await detectFormat(bytes)).toBe('dynonSkyview');
+    expect(await detectFormat(bytes)).toBe(Format.DynonSkyview);
   });
 
   it('finds GRT with either keyword, in any case, and in Windows-1252', async () => {
     expect(
       await detectFormat(encode('\r\nlist Preflight\r\nitem Fuel- ON')),
-    ).toBe('grt');
+    ).toBe(Format.Grt);
     expect(
       await detectFormat(encode('CHECKLIST Preflight\r\nITEM Fuel- ON')),
-    ).toBe('grt');
+    ).toBe(Format.Grt);
     const windows1252 = Uint8Array.from([
       ...encode('LIST Run-up\r\nITEM Oil temperature- 100'),
       0xb0,
     ]);
-    expect(await detectFormat(windows1252, 'CHECKLIST.TXT')).toBe('grt');
+    expect(await detectFormat(windows1252, 'CHECKLIST.TXT')).toBe(Format.Grt);
   });
 
   it('finds a checklist file by its formatVersion, whatever its version', async () => {
     expect(await detectFormat(encode(JSON.stringify(sample)))).toBe(
-      'checklistFile',
+      OwnFormat.ChecklistFile,
     );
     expect(
       await detectFormat(encode(JSON.stringify({ formatVersion: 99 }))),
-    ).toBe('checklistFile');
+    ).toBe(OwnFormat.ChecklistFile);
   });
 
   it('finds checklist text by a group or a metadata line', async () => {
-    expect(await detectFormat(encode(sampleText))).toBe('checklistText');
+    expect(await detectFormat(encode(sampleText))).toBe(
+      OwnFormat.ChecklistText,
+    );
     expect(await detectFormat(encode(formatChecklistText(sample).text))).toBe(
-      'checklistText',
+      OwnFormat.ChecklistText,
     );
     expect(await detectFormat(encode('Aircraft: Trainer\n'))).toBe(
-      'checklistText',
+      OwnFormat.ChecklistText,
     );
     expect(await detectFormat(encode('الطائرة: تدريب\n'))).toBe(
-      'checklistText',
+      OwnFormat.ChecklistText,
     );
   });
 
   it('believes the bytes over the name', async () => {
-    expect(await detectFormat(await writeBytes('garminPilot'), 'x.ace')).toBe(
-      'garminPilot',
-    );
-    expect(await detectFormat(await writeBytes('garminAce'), 'x.fmd')).toBe(
-      'garminAce',
-    );
+    expect(
+      await detectFormat(await writeBytes(Format.GarminPilot), 'x.ace'),
+    ).toBe(Format.GarminPilot);
+    expect(
+      await detectFormat(await writeBytes(Format.GarminAce), 'x.fmd'),
+    ).toBe(Format.GarminAce);
   });
 
   it.each([
-    ['chklist.ace', 'garminAce'],
-    ['Binder Checklists.gplt', 'garminPilot'],
-    ['checklists.FMD', 'foreflight'],
-    ['CHKLST.AFD', 'afs'],
+    ['chklist.ace', Format.GarminAce],
+    ['Binder Checklists.gplt', Format.GarminPilot],
+    ['checklists.FMD', Format.Foreflight],
+    ['CHKLST.AFD', Format.Afs],
   ])(
     'takes damaged bytes named %s for %s, so its reader reports them',
     async (fileName, format) => {

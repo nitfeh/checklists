@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { checklistCategorySchema } from '@/schemas/checklist-group.js';
+import { categorySchema } from '@/schemas/checklist-group.js';
 import { lineSchema } from '@/schemas/line.js';
 
 /** Text with a letter or a digit in it. */
@@ -10,7 +10,7 @@ const wordsSchema = lineSchema.refine((text) => /[\p{L}\p{N}]/u.test(text));
 export const guidancePhaseSchema = z.strictObject({
   id: z.string().min(1),
   /** The category of the group its checklist is in. */
-  category: checklistCategorySchema,
+  category: categorySchema,
   /** What the title of a checklist for it holds, compared with case, spaces and punctuation removed. Empty when any checklist of the category is one. */
   titles: z.array(wordsSchema),
 });

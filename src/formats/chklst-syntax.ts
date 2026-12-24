@@ -1,13 +1,14 @@
-import { hasChecklistErrors } from '@/checklist-problems.js';
+import { Severity, hasChecklistErrors } from '@/checklist-problems.js';
 import {
   decodeLines,
   groupChecklists,
   readItem,
 } from '@/formats/text-reading.js';
 import type { RenderedChecklist } from '@/formats/text-rendering.js';
-import type {
-  ChecklistReadProblem,
-  ReadChecklistResult,
+import {
+  type ChecklistReadProblem,
+  type ReadChecklistResult,
+  ReadCode,
 } from '@/read-problems.js';
 import { checklistFormatVersion } from '@/schemas/checklist-file.js';
 import type { Checklist } from '@/schemas/checklist.js';
@@ -59,14 +60,22 @@ export function readChklst(
   for (const [index, raw] of lines.entries()) {
     const line = index + 1;
     if (mustBeUtf8 && line === invalidLine) {
-      problems.push({ code: 'notUtf8', severity: 'warning', line });
+      problems.push({
+        code: ReadCode.NotUtf8,
+        severity: Severity.Warning,
+        line,
+      });
     }
     if (raw.trim() === '' || raw.startsWith('#')) {
       continue;
     }
     const entry = ENTRY.exec(raw);
     if (!entry) {
-      problems.push({ code: 'unreadableLine', severity: 'error', line });
+      problems.push({
+        code: ReadCode.UnreadableLine,
+        severity: Severity.Error,
+        line,
+      });
       continue;
     }
     const number = Number(entry[1]);
@@ -75,8 +84,8 @@ export function readChklst(
     if (entry[2] === undefined) {
       if (number !== checklistNumber + 1) {
         problems.push({
-          code: 'checklistOutOfOrder',
-          severity: 'warning',
+          code: ReadCode.ChecklistOutOfOrder,
+          severity: Severity.Warning,
           line,
         });
       }
@@ -87,7 +96,11 @@ export function readChklst(
       if (checklist) {
         checklists.push(checklist);
       } else {
-        problems.push({ code: 'missingText', severity: 'error', line });
+        problems.push({
+          code: ReadCode.MissingText,
+          severity: Severity.Error,
+          line,
+        });
       }
       continue;
     }
@@ -95,15 +108,19 @@ export function readChklst(
     if (!checklist || number !== checklistNumber) {
       if (shown.trim() !== '') {
         problems.push({
-          code: 'lineOutsideChecklist',
-          severity: 'error',
+          code: ReadCode.LineOutsideChecklist,
+          severity: Severity.Error,
           line,
         });
       }
       continue;
     }
     if (Number(entry[2]) !== lineNumber + 1) {
-      problems.push({ code: 'lineOutOfOrder', severity: 'warning', line });
+      problems.push({
+        code: ReadCode.LineOutOfOrder,
+        severity: Severity.Warning,
+        line,
+      });
     }
     lineNumber = Number(entry[2]);
     checklist.items.push(readItem(shown, line, problems));

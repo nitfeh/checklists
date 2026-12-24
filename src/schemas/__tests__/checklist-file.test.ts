@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  Category,
   type ChecklistFile,
-  checklistCategorySchema,
+  ItemType,
+  categorySchema,
   checklistFileSchema,
   checklistFormatVersion,
   checklistGroupSchema,
   checklistSchema,
+  writeNclFile,
 } from '@/checklists.js';
 
 const file: ChecklistFile = {
@@ -15,12 +18,16 @@ const file: ChecklistFile = {
   groups: [
     {
       title: 'Normal',
-      category: 'normal',
+      category: Category.Normal,
       checklists: [
         {
           title: 'Before takeoff',
           items: [
-            { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
+            {
+              type: ItemType.Challenge,
+              challenge: 'Mixture',
+              response: 'RICH',
+            },
           ],
         },
       ],
@@ -51,6 +58,30 @@ describe('checklistFileSchema', () => {
     expect(checklistFileSchema.parse({ ...file, metadata }).metadata).toEqual(
       metadata,
     );
+  });
+
+  it('reads and writes every category and item type by the name a saved file has', () => {
+    const items = [
+      '{"type":"challenge","challenge":"Mixture","response":"RICH"}',
+      ...['title', 'text', 'note', 'caution', 'warning'].map(
+        (type) => `{"type":"${type}","text":"A"}`,
+      ),
+      '{"type":"blank"}',
+    ];
+    const groups = ['normal', 'abnormal', 'emergency'].map(
+      (category) =>
+        `{"title":"A","category":"${category}","checklists":[{"title":"B","items":[${items.join(',')}]}]}`,
+    );
+    const saved = `{"formatVersion":1,"metadata":{},"groups":[${groups.join(',')}]}`;
+
+    const read = checklistFileSchema.parse(JSON.parse(saved));
+    expect(read.groups.map(({ category }) => category)).toEqual(
+      Object.values(Category),
+    );
+    expect(
+      read.groups[0]?.checklists[0]?.items.map(({ type }) => type),
+    ).toEqual(Object.values(ItemType));
+    expect(new TextDecoder().decode(writeNclFile(read, 'a').bytes)).toBe(saved);
   });
 
   it('rejects a misspelled key at each level', () => {
@@ -160,12 +191,8 @@ describe('ids, versions and origins', () => {
   });
 });
 
-describe('checklistCategorySchema', () => {
+describe('categorySchema', () => {
   it('lists normal, abnormal and emergency', () => {
-    expect(checklistCategorySchema.options).toEqual([
-      'normal',
-      'abnormal',
-      'emergency',
-    ]);
+    expect(categorySchema.options).toEqual(['normal', 'abnormal', 'emergency']);
   });
 });

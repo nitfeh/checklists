@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  Category,
+  ChangeKind,
   type ChecklistFile,
   type ChecklistItem,
   type ItemChange,
+  ItemType,
   areItemsEqual,
   compareChecklistFiles,
   compareChecklists,
@@ -13,26 +16,26 @@ import {
 
 // GAMA Specification No. 1, §3.5 and §4.5.
 const mixture: ChecklistItem = {
-  type: 'challenge',
+  type: ItemType.Challenge,
   challenge: 'Mixture',
   response: 'RICH',
 };
 const carbHeat: ChecklistItem = {
-  type: 'challenge',
+  type: ItemType.Challenge,
   challenge: 'Carburetor Heat',
   response: 'COLD',
 };
 const battery: ChecklistItem = {
-  type: 'challenge',
+  type: ItemType.Challenge,
   challenge: 'Battery Switch',
   response: 'OFF',
 };
 const generator: ChecklistItem = {
-  type: 'challenge',
+  type: ItemType.Challenge,
   challenge: 'Generator',
   response: 'OFF',
 };
-const note: ChecklistItem = { type: 'note', text: 'Check the placard.' };
+const note: ChecklistItem = { type: ItemType.Note, text: 'Check the placard.' };
 
 describe('areItemsEqual', () => {
   it('compares type, words and layout, whatever the key order', () => {
@@ -40,15 +43,15 @@ describe('areItemsEqual', () => {
       areItemsEqual(mixture, {
         response: 'RICH',
         challenge: 'Mixture',
-        type: 'challenge',
+        type: ItemType.Challenge,
       }),
     ).toBe(true);
     expect(areItemsEqual(mixture, { ...mixture, indent: 1 })).toBe(false);
     expect(areItemsEqual(mixture, { ...mixture, memory: true })).toBe(false);
     expect(
       areItemsEqual(
-        { type: 'note', text: 'A' },
-        { type: 'caution', text: 'A' },
+        { type: ItemType.Note, text: 'A' },
+        { type: ItemType.Caution, text: 'A' },
       ),
     ).toBe(false);
   });
@@ -57,8 +60,8 @@ describe('areItemsEqual', () => {
 describe('compareItems', () => {
   it('keeps every item of two equal lists', () => {
     expect(compareItems([mixture, carbHeat], [mixture, carbHeat])).toEqual([
-      { kind: 'kept', beforeIndex: 0, afterIndex: 0 },
-      { kind: 'kept', beforeIndex: 1, afterIndex: 1 },
+      { kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 0 },
+      { kind: ChangeKind.Kept, beforeIndex: 1, afterIndex: 1 },
     ]);
   });
 
@@ -69,17 +72,17 @@ describe('compareItems', () => {
         [{ ...mixture, response: 'LEAN' }, carbHeat, note, battery],
       ),
     ).toEqual([
-      { kind: 'changed', beforeIndex: 0, afterIndex: 0 },
-      { kind: 'kept', beforeIndex: 1, afterIndex: 1 },
-      { kind: 'added', afterIndex: 2 },
-      { kind: 'kept', beforeIndex: 2, afterIndex: 3 },
+      { kind: ChangeKind.Changed, beforeIndex: 0, afterIndex: 0 },
+      { kind: ChangeKind.Kept, beforeIndex: 1, afterIndex: 1 },
+      { kind: ChangeKind.Added, afterIndex: 2 },
+      { kind: ChangeKind.Kept, beforeIndex: 2, afterIndex: 3 },
     ]);
     expect(
       compareItems([mixture, note, carbHeat], [mixture, carbHeat]),
     ).toEqual([
-      { kind: 'kept', beforeIndex: 0, afterIndex: 0 },
-      { kind: 'removed', beforeIndex: 1 },
-      { kind: 'kept', beforeIndex: 2, afterIndex: 1 },
+      { kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 0 },
+      { kind: ChangeKind.Removed, beforeIndex: 1 },
+      { kind: ChangeKind.Kept, beforeIndex: 2, afterIndex: 1 },
     ]);
   });
 
@@ -90,9 +93,9 @@ describe('compareItems', () => {
         [battery, note, { ...mixture, response: 'IDLE CUTOFF' }],
       ),
     ).toEqual([
-      { kind: 'kept', beforeIndex: 0, afterIndex: 0 },
-      { kind: 'added', afterIndex: 1 },
-      { kind: 'changed', beforeIndex: 1, afterIndex: 2 },
+      { kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 0 },
+      { kind: ChangeKind.Added, afterIndex: 1 },
+      { kind: ChangeKind.Changed, beforeIndex: 1, afterIndex: 2 },
     ]);
   });
 
@@ -103,20 +106,20 @@ describe('compareItems', () => {
         [generator, mixture, battery],
       ),
     ).toEqual([
-      { kind: 'removed', beforeIndex: 0 },
-      { kind: 'kept', beforeIndex: 1, afterIndex: 0 },
-      { kind: 'kept', beforeIndex: 2, afterIndex: 1 },
-      { kind: 'added', afterIndex: 2 },
+      { kind: ChangeKind.Removed, beforeIndex: 0 },
+      { kind: ChangeKind.Kept, beforeIndex: 1, afterIndex: 0 },
+      { kind: ChangeKind.Kept, beforeIndex: 2, afterIndex: 1 },
+      { kind: ChangeKind.Added, afterIndex: 2 },
     ]);
   });
 
   it('compares with an empty side', () => {
     expect(compareItems([], [])).toEqual([]);
     expect(compareItems([], [mixture])).toEqual([
-      { kind: 'added', afterIndex: 0 },
+      { kind: ChangeKind.Added, afterIndex: 0 },
     ]);
     expect(compareItems([mixture], [])).toEqual([
-      { kind: 'removed', beforeIndex: 0 },
+      { kind: ChangeKind.Removed, beforeIndex: 0 },
     ]);
   });
 
@@ -129,8 +132,8 @@ describe('compareItems', () => {
       generator,
       note,
       { ...mixture, response: 'LEAN' },
-      { type: 'blank' },
-      { type: 'caution', text: 'Check the placard.' },
+      { type: ItemType.Blank },
+      { type: ItemType.Caution, text: 'Check the placard.' },
     ];
     const buildList = () =>
       Array.from(
@@ -145,10 +148,12 @@ describe('compareItems', () => {
       expect(rebuild(before, after, changes)).toEqual(after);
       expect(beforeIndexes(changes)).toEqual(before.map((_, index) => index));
       expect(afterIndexes(changes)).toEqual(after.map((_, index) => index));
-      const keptCount = changes.filter(({ kind }) => kind === 'kept').length;
+      const keptCount = changes.filter(
+        ({ kind }) => kind === ChangeKind.Kept,
+      ).length;
       expect(keptCount).toBe(countCommon(before, after));
       for (const change of changes) {
-        if (change.kind === 'changed') {
+        if (change.kind === ChangeKind.Changed) {
           expect(before[change.beforeIndex]?.type).toBe(
             after[change.afterIndex]?.type,
           );
@@ -166,7 +171,7 @@ describe('compareChecklists', () => {
     );
     expect(comparison).toEqual({
       titleChanged: true,
-      items: [{ kind: 'kept', beforeIndex: 0, afterIndex: 0 }],
+      items: [{ kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 0 }],
     });
     expect(hasChecklistChanges(comparison)).toBe(true);
     expect(
@@ -187,7 +192,7 @@ describe('compareChecklistFiles', () => {
     groups: [
       {
         title: 'Normal',
-        category: 'normal',
+        category: Category.Normal,
         checklists: [
           { title: 'Before takeoff', items: [mixture, carbHeat] },
           { title: 'Shutdown', items: [mixture] },
@@ -195,7 +200,7 @@ describe('compareChecklistFiles', () => {
       },
       {
         title: 'Emergency',
-        category: 'emergency',
+        category: Category.Emergency,
         checklists: [{ title: 'Electrical fire', items: [battery, generator] }],
       },
     ],
@@ -209,7 +214,7 @@ describe('compareChecklistFiles', () => {
       groups: [
         {
           title: 'NORMAL',
-          category: 'normal',
+          category: Category.Normal,
           checklists: [
             { title: 'Cruise', items: [mixture] },
             { title: 'before takeoff', items: [mixture, carbHeat] },
@@ -217,7 +222,7 @@ describe('compareChecklistFiles', () => {
         },
         {
           title: 'Abnormal',
-          category: 'abnormal',
+          category: Category.Abnormal,
           checklists: [],
         },
       ],
@@ -226,30 +231,30 @@ describe('compareChecklistFiles', () => {
       metadataChanged: ['registration'],
       groups: [
         {
-          kind: 'matched',
+          kind: ChangeKind.Matched,
           beforeIndex: 0,
           afterIndex: 0,
           titleChanged: true,
           categoryChanged: false,
           checklists: [
-            { kind: 'added', afterIndex: 0 },
+            { kind: ChangeKind.Added, afterIndex: 0 },
             {
-              kind: 'matched',
+              kind: ChangeKind.Matched,
               beforeIndex: 0,
               afterIndex: 1,
               comparison: {
                 titleChanged: true,
                 items: [
-                  { kind: 'kept', beforeIndex: 0, afterIndex: 0 },
-                  { kind: 'kept', beforeIndex: 1, afterIndex: 1 },
+                  { kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 0 },
+                  { kind: ChangeKind.Kept, beforeIndex: 1, afterIndex: 1 },
                 ],
               },
             },
-            { kind: 'removed', beforeIndex: 1 },
+            { kind: ChangeKind.Removed, beforeIndex: 1 },
           ],
         },
-        { kind: 'added', afterIndex: 1 },
-        { kind: 'removed', beforeIndex: 1 },
+        { kind: ChangeKind.Added, afterIndex: 1 },
+        { kind: ChangeKind.Removed, beforeIndex: 1 },
       ],
     });
   });
@@ -261,7 +266,7 @@ describe('compareChecklistFiles', () => {
       groups: [
         {
           title: group,
-          category: 'normal',
+          category: Category.Normal,
           checklists: [{ title: checklist, items: [mixture] }],
         },
       ],
@@ -273,19 +278,19 @@ describe('compareChecklistFiles', () => {
       ).groups,
     ).toEqual([
       {
-        kind: 'matched',
+        kind: ChangeKind.Matched,
         beforeIndex: 0,
         afterIndex: 0,
         titleChanged: true,
         categoryChanged: false,
         checklists: [
           {
-            kind: 'matched',
+            kind: ChangeKind.Matched,
             beforeIndex: 0,
             afterIndex: 0,
             comparison: {
               titleChanged: true,
-              items: [{ kind: 'kept', beforeIndex: 0, afterIndex: 0 }],
+              items: [{ kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 0 }],
             },
           },
         ],
@@ -300,7 +305,7 @@ describe('compareChecklistFiles', () => {
       groups: [
         {
           title: 'Normal',
-          category: 'normal',
+          category: Category.Normal,
           checklists: [
             { title: 'Cruise', items: [mixture] },
             { title: 'Cruise', items: [carbHeat] },
@@ -309,23 +314,23 @@ describe('compareChecklistFiles', () => {
       ],
     };
     const [group] = compareChecklistFiles(shared, shared).groups;
-    expect(group?.kind === 'matched' && group.checklists).toEqual([
+    expect(group?.kind === ChangeKind.Matched && group.checklists).toEqual([
       {
-        kind: 'matched',
+        kind: ChangeKind.Matched,
         beforeIndex: 0,
         afterIndex: 0,
         comparison: {
           titleChanged: false,
-          items: [{ kind: 'kept', beforeIndex: 0, afterIndex: 0 }],
+          items: [{ kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 0 }],
         },
       },
       {
-        kind: 'matched',
+        kind: ChangeKind.Matched,
         beforeIndex: 1,
         afterIndex: 1,
         comparison: {
           titleChanged: false,
-          items: [{ kind: 'kept', beforeIndex: 0, afterIndex: 0 }],
+          items: [{ kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 0 }],
         },
       },
     ]);
@@ -339,12 +344,12 @@ function rebuild(
 ): ChecklistItem[] {
   const rebuilt: ChecklistItem[] = [];
   for (const change of changes) {
-    if (change.kind === 'kept') {
+    if (change.kind === ChangeKind.Kept) {
       const item = before[change.beforeIndex];
       if (item !== undefined) {
         rebuilt.push(item);
       }
-    } else if (change.kind !== 'removed') {
+    } else if (change.kind !== ChangeKind.Removed) {
       const item = after[change.afterIndex];
       if (item !== undefined) {
         rebuilt.push(item);
@@ -356,13 +361,13 @@ function rebuild(
 
 function beforeIndexes(changes: readonly ItemChange[]): number[] {
   return changes.flatMap((change) =>
-    change.kind === 'added' ? [] : [change.beforeIndex],
+    change.kind === ChangeKind.Added ? [] : [change.beforeIndex],
   );
 }
 
 function afterIndexes(changes: readonly ItemChange[]): number[] {
   return changes.flatMap((change) =>
-    change.kind === 'removed' ? [] : [change.afterIndex],
+    change.kind === ChangeKind.Removed ? [] : [change.afterIndex],
   );
 }
 

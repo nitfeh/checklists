@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  type ChecklistCategory,
+  Category,
   type ChecklistFile,
   type ChecklistGroup,
   type ChecklistItem,
   type ChecklistMetadata,
+  Format,
+  ItemType,
+  LossCode,
+  ReadCode,
   type ReadOptions,
+  Severity,
   type WriteOptions,
+  WriteStatus,
   checklistFileSchema,
   findExportLosses,
   parseChecklistText,
@@ -69,7 +75,7 @@ function buildId(count: number): string {
   return `${byte.repeat(6)}4${digit}${byte}8${digit}${byte}${byte.repeat(6)}`;
 }
 
-const check: ChecklistItem = { type: 'challenge', challenge: 'A' };
+const check: ChecklistItem = { type: ItemType.Challenge, challenge: 'A' };
 
 function buildFile(
   groups: ChecklistGroup[],
@@ -80,7 +86,7 @@ function buildFile(
 
 function buildGroup(
   title: string,
-  category: ChecklistCategory = 'normal',
+  category: Category = Category.Normal,
   items: ChecklistItem[] = [check],
 ): ChecklistGroup {
   return { title, category, checklists: [{ title: 'List', items }] };
@@ -114,18 +120,22 @@ async function decryptFile(bytes: Uint8Array): Promise<Content> {
 }
 
 async function write(file: ChecklistFile, writeOptions = countIds()) {
-  const result = await writeChecklistFile(file, 'foreflight', writeOptions);
-  if (result.status !== 'written') {
+  const result = await writeChecklistFile(
+    file,
+    Format.Foreflight,
+    writeOptions,
+  );
+  if (result.status !== WriteStatus.Written) {
     throw new Error(result.status);
   }
-  expect(result.losses).toEqual(findExportLosses(file, 'foreflight'));
+  expect(result.losses).toEqual(findExportLosses(file, Format.Foreflight));
   return { ...result, content: await decryptFile(result.bytes) };
 }
 
 /** What the items of one checklist are written as, without their ids, and what is lost. */
 async function writeItems(items: ChecklistItem[]) {
   const { content, losses } = await write(
-    buildFile([buildGroup('Normal', 'normal', items)]),
+    buildFile([buildGroup('Normal', Category.Normal, items)]),
   );
   const list = content.payload.groups[0]?.items?.[0]?.items?.[0];
   return {
@@ -271,19 +281,24 @@ describe('writing foreflight', () => {
     expect(bytes.subarray(0, 16)).toEqual(new Uint8Array(16).fill(15));
     expect(losses).toEqual([
       {
-        code: 'indentLeftOut',
+        code: LossCode.IndentLeftOut,
         groupIndex: 0,
         checklistIndex: 0,
         itemIndex: 2,
         indent: 1,
       },
-      { code: 'blankLeftOut', groupIndex: 0, checklistIndex: 0, itemIndex: 3 },
       {
-        code: 'itemTypeSpelledOut',
+        code: LossCode.BlankLeftOut,
+        groupIndex: 0,
+        checklistIndex: 0,
+        itemIndex: 3,
+      },
+      {
+        code: LossCode.ItemTypeSpelledOut,
         groupIndex: 1,
         checklistIndex: 0,
         itemIndex: 0,
-        type: 'warning',
+        type: ItemType.Warning,
       },
     ]);
   });
@@ -302,14 +317,14 @@ describe('writing foreflight', () => {
   it('writes each type of item', async () => {
     expect(
       await writeItems([
-        { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
-        { type: 'challenge', challenge: 'Takeoff briefing' },
-        { type: 'title', text: 'Cabin' },
-        { type: 'text', text: 'Plain' },
-        { type: 'note', text: 'Note' },
-        { type: 'caution', text: 'Hot' },
-        { type: 'warning', text: 'Fire' },
-        { type: 'note', text: 'Plain', centered: true },
+        { type: ItemType.Challenge, challenge: 'Mixture', response: 'RICH' },
+        { type: ItemType.Challenge, challenge: 'Takeoff briefing' },
+        { type: ItemType.Title, text: 'Cabin' },
+        { type: ItemType.Text, text: 'Plain' },
+        { type: ItemType.Note, text: 'Note' },
+        { type: ItemType.Caution, text: 'Hot' },
+        { type: ItemType.Warning, text: 'Fire' },
+        { type: ItemType.Note, text: 'Plain', centered: true },
       ]),
     ).toEqual({
       written: [
@@ -323,10 +338,10 @@ describe('writing foreflight', () => {
         { type: 'comment', detail: 'Plain' },
       ],
       losses: [
-        { code: 'itemTypeLeftOut', ...at(3), type: 'text' },
-        { code: 'itemTypeSpelledOut', ...at(5), type: 'caution' },
-        { code: 'itemTypeSpelledOut', ...at(6), type: 'warning' },
-        { code: 'centeringLeftOut', ...at(7) },
+        { code: LossCode.ItemTypeLeftOut, ...at(3), type: ItemType.Text },
+        { code: LossCode.ItemTypeSpelledOut, ...at(5), type: ItemType.Caution },
+        { code: LossCode.ItemTypeSpelledOut, ...at(6), type: ItemType.Warning },
+        { code: LossCode.CenteringLeftOut, ...at(7) },
       ],
     });
   });
@@ -335,15 +350,15 @@ describe('writing foreflight', () => {
     expect(
       await writeItems([
         check,
-        { type: 'note', text: 'One' },
-        { type: 'note', text: 'Two', indent: 2 },
-        { type: 'caution', text: 'Hot' },
-        { type: 'note', text: 'After the caution' },
+        { type: ItemType.Note, text: 'One' },
+        { type: ItemType.Note, text: 'Two', indent: 2 },
+        { type: ItemType.Caution, text: 'Hot' },
+        { type: ItemType.Note, text: 'After the caution' },
         check,
-        { type: 'blank' },
-        { type: 'note', text: 'After the blank' },
-        { type: 'title', text: 'Cabin' },
-        { type: 'note', text: 'After the title' },
+        { type: ItemType.Blank },
+        { type: ItemType.Note, text: 'After the blank' },
+        { type: ItemType.Title, text: 'Cabin' },
+        { type: ItemType.Note, text: 'After the title' },
       ]),
     ).toEqual({
       written: [
@@ -356,9 +371,9 @@ describe('writing foreflight', () => {
         { type: 'comment', detail: 'After the title' },
       ],
       losses: [
-        { code: 'indentLeftOut', ...at(2), indent: 2 },
-        { code: 'itemTypeSpelledOut', ...at(3), type: 'caution' },
-        { code: 'blankLeftOut', ...at(6) },
+        { code: LossCode.IndentLeftOut, ...at(2), indent: 2 },
+        { code: LossCode.ItemTypeSpelledOut, ...at(3), type: ItemType.Caution },
+        { code: LossCode.BlankLeftOut, ...at(6) },
       ],
     });
   });
@@ -367,9 +382,9 @@ describe('writing foreflight', () => {
     expect(
       await writeItems([
         check,
-        { type: 'note', text: 'Caution: A' },
-        { type: 'note', text: 'warning:' },
-        { type: 'note', text: 'NOTE : B' },
+        { type: ItemType.Note, text: 'Caution: A' },
+        { type: ItemType.Note, text: 'warning:' },
+        { type: ItemType.Note, text: 'NOTE : B' },
       ]),
     ).toEqual({
       written: [
@@ -379,9 +394,9 @@ describe('writing foreflight', () => {
         },
       ],
       losses: [1, 2, 3].map((index) => ({
-        code: 'itemTypeSpelledOut',
+        code: LossCode.ItemTypeSpelledOut,
         ...at(index),
-        type: 'note',
+        type: ItemType.Note,
       })),
     });
   });
@@ -389,9 +404,9 @@ describe('writing foreflight', () => {
   it('spells out a note that starts with an Arabic keyword, even with nothing after it', async () => {
     const { written } = await writeItems([
       check,
-      { type: 'note', text: 'تَحذير: حريق' },
-      { type: 'note', text: 'تنبيه:' },
-      { type: 'note', text: 'إنذار: حريق' },
+      { type: ItemType.Note, text: 'تَحذير: حريق' },
+      { type: ItemType.Note, text: 'تنبيه:' },
+      { type: ItemType.Note, text: 'إنذار: حريق' },
     ]);
     expect(written).toEqual([
       { title: 'A', note: 'NOTE: تَحذير: حريق\nNOTE: تنبيه:\nإنذار: حريق' },
@@ -400,7 +415,7 @@ describe('writing foreflight', () => {
 
   it('writes any character as it is', async () => {
     const { written, losses } = await writeItems([
-      { type: 'challenge', challenge: 'خليط "½" \\', response: '✈️' },
+      { type: ItemType.Challenge, challenge: 'خليط "½" \\', response: '✈️' },
     ]);
     expect(written).toEqual([{ title: 'خليط "½" \\', detail: '✈️' }]);
     expect(losses).toEqual([]);
@@ -423,9 +438,9 @@ describe('writing foreflight', () => {
       tailNumber: 'N12345',
     });
     expect(losses).toEqual([
-      { code: 'metadataLeftOut', field: 'description' },
-      { code: 'metadataLeftOut', field: 'manufacturer' },
-      { code: 'metadataLeftOut', field: 'copyright' },
+      { code: LossCode.MetadataLeftOut, field: 'description' },
+      { code: LossCode.MetadataLeftOut, field: 'manufacturer' },
+      { code: LossCode.MetadataLeftOut, field: 'copyright' },
     ]);
     const unnamed = await write(buildFile([buildGroup('Normal')], {}));
     expect(unnamed.content.payload.metadata).toEqual({});
@@ -435,9 +450,9 @@ describe('writing foreflight', () => {
   it('puts each group under its category, in the order of the file within each', async () => {
     const { content } = await write(
       buildFile([
-        buildGroup('Emergency', 'emergency'),
+        buildGroup('Emergency', Category.Emergency),
         buildGroup('Preflight'),
-        buildGroup('Abnormal', 'abnormal'),
+        buildGroup('Abnormal', Category.Abnormal),
         buildGroup('Cruise'),
       ]),
     );
@@ -456,8 +471,8 @@ describe('writing foreflight', () => {
   it('keeps an empty group and an empty checklist', async () => {
     const { content, losses } = await write(
       buildFile([
-        { title: 'Empty', category: 'normal', checklists: [] },
-        buildGroup('Normal', 'normal', []),
+        { title: 'Empty', category: Category.Normal, checklists: [] },
+        buildGroup('Normal', Category.Normal, []),
       ]),
     );
     expect(
@@ -475,10 +490,12 @@ describe('writing foreflight', () => {
   it('makes no file when there is no checklist', async () => {
     for (const file of [
       empty,
-      buildFile([{ title: 'Empty', category: 'normal', checklists: [] }]),
+      buildFile([
+        { title: 'Empty', category: Category.Normal, checklists: [] },
+      ]),
     ]) {
-      expect(await writeChecklistFile(file, 'foreflight')).toEqual({
-        status: 'nothingToWrite',
+      expect(await writeChecklistFile(file, Format.Foreflight)).toEqual({
+        status: WriteStatus.NothingToWrite,
         losses: [],
       });
     }
@@ -502,9 +519,9 @@ describe('readForeflightFile', () => {
           checklists: group.checklists.map((checklist) => ({
             ...checklist,
             items: checklist.items
-              .filter(({ type }) => type !== 'blank')
+              .filter(({ type }) => type !== ItemType.Blank)
               .map((item) => {
-                if (item.type === 'blank') {
+                if (item.type === ItemType.Blank) {
                   return item;
                 }
                 const { indent: _indent, ...rest } = item;
@@ -527,11 +544,15 @@ describe('readForeflightFile', () => {
       }),
     ).toEqual({
       items: [
-        { type: 'challenge', challenge: 'Battery Switch', response: 'OFF' },
-        { type: 'warning', text: 'Fire' },
-        { type: 'warning', text: 'still a warning' },
-        { type: 'note', text: 'After' },
-        { type: 'note', text: 'plain' },
+        {
+          type: ItemType.Challenge,
+          challenge: 'Battery Switch',
+          response: 'OFF',
+        },
+        { type: ItemType.Warning, text: 'Fire' },
+        { type: ItemType.Warning, text: 'still a warning' },
+        { type: ItemType.Note, text: 'After' },
+        { type: ItemType.Note, text: 'plain' },
       ],
       problems: [],
     });
@@ -544,10 +565,10 @@ describe('readForeflightFile', () => {
     });
     expect(items).toEqual([
       check,
-      { type: 'warning', text: 'حريق' },
-      { type: 'warning', text: 'اهبط' },
-      { type: 'note', text: 'بعد' },
-      { type: 'caution', text: 'سطح ساخن' },
+      { type: ItemType.Warning, text: 'حريق' },
+      { type: ItemType.Warning, text: 'اهبط' },
+      { type: ItemType.Note, text: 'بعد' },
+      { type: ItemType.Caution, text: 'سطح ساخن' },
     ]);
   });
 
@@ -560,11 +581,11 @@ describe('readForeflightFile', () => {
       ),
     ).toEqual({
       items: [
-        { type: 'title', text: 'Cabin' },
-        { type: 'note', text: 'One' },
-        { type: 'caution', text: 'Hot' },
-        { type: 'title', text: 'Exterior' },
-        { type: 'note', text: 'Text alone' },
+        { type: ItemType.Title, text: 'Cabin' },
+        { type: ItemType.Note, text: 'One' },
+        { type: ItemType.Caution, text: 'Hot' },
+        { type: ItemType.Title, text: 'Exterior' },
+        { type: ItemType.Note, text: 'Text alone' },
       ],
       problems: [],
     });
@@ -580,16 +601,16 @@ describe('readForeflightFile', () => {
       ),
     ).toEqual({
       items: [
-        { type: 'blank' },
-        { type: 'blank' },
-        { type: 'challenge', challenge: 'CHECK' },
-        { type: 'note', text: 'Only a note' },
+        { type: ItemType.Blank },
+        { type: ItemType.Blank },
+        { type: ItemType.Challenge, challenge: 'CHECK' },
+        { type: ItemType.Note, text: 'Only a note' },
       ],
       problems: [
-        ['missingText', 0],
-        ['missingText', 1],
-        ['missingText', 2],
-        ['missingText', 3],
+        [ReadCode.MissingText, 0],
+        [ReadCode.MissingText, 1],
+        [ReadCode.MissingText, 2],
+        [ReadCode.MissingText, 3],
       ],
     });
   });
@@ -599,9 +620,13 @@ describe('readForeflightFile', () => {
       await readItems({ title: 'Battery\nSwitch', detail: 'OFF\n' }),
     ).toEqual({
       items: [
-        { type: 'challenge', challenge: 'Battery Switch', response: 'OFF' },
+        {
+          type: ItemType.Challenge,
+          challenge: 'Battery Switch',
+          response: 'OFF',
+        },
       ],
-      problems: [['multilineText', 0]],
+      problems: [[ReadCode.MultilineText, 0]],
     });
   });
 
@@ -614,13 +639,13 @@ describe('readForeflightFile', () => {
       ),
     ).toEqual({
       items: [
-        { type: 'challenge', challenge: 'A', response: 'B' },
-        { type: 'challenge', challenge: 'C' },
-        { type: 'challenge', challenge: 'D' },
+        { type: ItemType.Challenge, challenge: 'A', response: 'B' },
+        { type: ItemType.Challenge, challenge: 'C' },
+        { type: ItemType.Challenge, challenge: 'D' },
       ],
       problems: [
-        ['unknownType', 0],
-        ['actionsLeftOut', 1],
+        [ReadCode.UnknownType, 0],
+        [ReadCode.ActionsLeftOut, 1],
       ],
     });
   });
@@ -649,30 +674,34 @@ describe('readForeflightFile', () => {
     expect(file.groups).toEqual([
       {
         title: 'Fire',
-        category: 'emergency',
+        category: Category.Emergency,
         checklists: [{ title: 'Engine fire', items: [] }],
       },
       {
         title: 'Emergency procedures',
-        category: 'emergency',
+        category: Category.Emergency,
         checklists: [{ title: 'Smoke', items: [] }],
       },
-      { title: 'Odd more', category: 'normal', checklists: [] },
-      { title: 'Empty', category: 'normal', checklists: [] },
+      { title: 'Odd more', category: Category.Normal, checklists: [] },
+      { title: 'Empty', category: Category.Normal, checklists: [] },
     ]);
     expect(problems).toEqual([
       {
-        code: 'missingGroupTitle',
-        severity: 'warning',
+        code: ReadCode.MissingGroupTitle,
+        severity: Severity.Warning,
         location: { groupIndex: 1 },
       },
-      { code: 'unknownType', severity: 'warning' },
+      { code: ReadCode.UnknownType, severity: Severity.Warning },
       {
-        code: 'multilineText',
-        severity: 'warning',
+        code: ReadCode.MultilineText,
+        severity: Severity.Warning,
         location: { groupIndex: 2 },
       },
-      { code: 'missingText', severity: 'error', location: { groupIndex: 2 } },
+      {
+        code: ReadCode.MissingText,
+        severity: Severity.Error,
+        location: { groupIndex: 2 },
+      },
     ]);
   });
 
@@ -692,7 +721,9 @@ describe('readForeflightFile', () => {
       name: 'Club checklist',
       makeAndModel: 'Trainer',
     });
-    expect(problems).toEqual([{ code: 'multilineText', severity: 'warning' }]);
+    expect(problems).toEqual([
+      { code: ReadCode.MultilineText, severity: Severity.Warning },
+    ]);
     const bare = await read(buildContent([], { payload: { metadata: null } }));
     expect(bare.file.metadata).toEqual({});
   });
@@ -703,7 +734,7 @@ describe('readForeflightFile', () => {
     );
     expect(file.groups.length).toBe(1);
     expect(problems).toEqual([
-      { code: 'unknownRevision', severity: 'warning' },
+      { code: ReadCode.UnknownRevision, severity: Severity.Warning },
     ]);
   });
 
@@ -731,7 +762,9 @@ describe('readForeflightFile', () => {
     for (const bytes of files) {
       expect(await readForeflightFile(bytes, options)).toEqual({
         file: empty,
-        problems: [{ code: 'unreadableContents', severity: 'error' }],
+        problems: [
+          { code: ReadCode.UnreadableContents, severity: Severity.Error },
+        ],
         hasErrors: true,
       });
     }
@@ -802,10 +835,10 @@ describe('seeded foreflight files', () => {
     Array.from({ length: 1 + random(4) }, () => pick(words)).join(' ');
 
   function buildItem(
-    types: readonly Exclude<ChecklistItem['type'], 'blank'>[],
+    types: readonly Exclude<ChecklistItem['type'], ItemType.Blank>[],
   ): ChecklistItem {
     const type = pick(types);
-    return type === 'challenge'
+    return type === ItemType.Challenge
       ? {
           type,
           challenge: buildLine(),
@@ -817,7 +850,13 @@ describe('seeded foreflight files', () => {
   // In the order of the categories, as a file read back has them.
   const buildSeededFile = (types: Parameters<typeof buildItem>[0]) =>
     buildFile(
-      (['normal', 'normal', 'abnormal', 'emergency', 'emergency'] as const)
+      [
+        Category.Normal,
+        Category.Normal,
+        Category.Abnormal,
+        Category.Emergency,
+        Category.Emergency,
+      ]
         .filter(() => random(2) > 0)
         .map((category) => ({
           title: buildLine(),
@@ -837,14 +876,14 @@ describe('seeded foreflight files', () => {
   it('come back equal, with no problem', async () => {
     for (let run = 0; run < 500; run += 1) {
       const file = buildSeededFile([
-        'challenge',
-        'title',
-        'note',
-        'caution',
-        'warning',
+        ItemType.Challenge,
+        ItemType.Title,
+        ItemType.Note,
+        ItemType.Caution,
+        ItemType.Warning,
       ]);
-      const result = await writeChecklistFile(file, 'foreflight');
-      if (result.status === 'written') {
+      const result = await writeChecklistFile(file, Format.Foreflight);
+      if (result.status === WriteStatus.Written) {
         expect(await readForeflightFile(result.bytes, options)).toEqual({
           file,
           problems: [],
@@ -857,10 +896,10 @@ describe('seeded foreflight files', () => {
   it('are valid when read, with plain text too', async () => {
     for (let run = 0; run < 200; run += 1) {
       const result = await writeChecklistFile(
-        buildSeededFile(['challenge', 'text']),
-        'foreflight',
+        buildSeededFile([ItemType.Challenge, ItemType.Text]),
+        Format.Foreflight,
       );
-      if (result.status === 'written') {
+      if (result.status === WriteStatus.Written) {
         const { file, hasErrors } = await readForeflightFile(
           result.bytes,
           options,

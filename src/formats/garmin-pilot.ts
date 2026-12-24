@@ -1,11 +1,12 @@
-import { hasChecklistErrors } from '@/checklist-problems.js';
+import { Severity, hasChecklistErrors } from '@/checklist-problems.js';
 import { findSectionsInTitle, splitKeyword } from '@/checklist-words.js';
-import type {
-  ExportLoss,
-  GarminPilotSection,
-  ItemLocation,
-  LineLocation,
-  MissingNameLoss,
+import {
+  type ExportLoss,
+  type ItemLocation,
+  type LineLocation,
+  LossCode,
+  type MissingNameLoss,
+  Section,
 } from '@/export-losses.js';
 import { findMetadataLosses } from '@/formats/format-fitting.js';
 import {
@@ -21,22 +22,23 @@ import {
   readNoteBody,
 } from '@/formats/text-reading.js';
 import { createRandomBytes, formatUuid } from '@/formats/uuid.js';
-import type {
-  ChecklistReadProblem,
-  ChecklistReadProblemCode,
-  ReadChecklistResult,
+import {
+  type ChecklistReadProblem,
+  type ReadChecklistResult,
+  ReadCode,
 } from '@/read-problems.js';
 import {
   type ChecklistFile,
   type ChecklistMetadata,
   checklistFormatVersion,
 } from '@/schemas/checklist-file.js';
-import type { ChecklistFormat } from '@/schemas/checklist-format.js';
-import type {
-  ChecklistCategory,
-  ChecklistGroup,
-} from '@/schemas/checklist-group.js';
-import type { ChecklistItem } from '@/schemas/checklist-item.js';
+import {
+  type ChecklistFormat,
+  Destination,
+  Format,
+} from '@/schemas/checklist-format.js';
+import { Category, type ChecklistGroup } from '@/schemas/checklist-group.js';
+import { type ChecklistItem, ItemType } from '@/schemas/checklist-item.js';
 import type { ReadOptions, WriteOptions } from '@/schemas/format-options.js';
 import {
   type GarminPilotChecklist,
@@ -47,14 +49,14 @@ import {
 
 /** Garmin Pilot. Its guide gives no limit on a text's length or characters. */
 export const garminPilotFormat: ChecklistFormat = {
-  id: 'garminPilot',
-  destination: 'efb',
+  id: Format.GarminPilot,
+  destination: Destination.Efb,
   extension: '.gplt',
   fileName: 'checklists.gplt',
   metadataFields: ['name'],
   carriesGroups: false,
   carriesEmptyChecklists: true,
-  itemTypes: ['challenge', 'title', 'note'],
+  itemTypes: [ItemType.Challenge, ItemType.Title, ItemType.Note],
   carriesIndent: false,
   carriesCentering: false,
   carriesMemory: false,
@@ -75,36 +77,41 @@ const isLiveDataItem = (type: number) =>
 const completions = { nothing: 0, nextChecklist: 1 };
 
 interface SectionPlace {
-  category: ChecklistCategory;
+  category: Category;
   type: number;
   subtype: number;
 }
 
-const sections: Record<GarminPilotSection, SectionPlace> = {
-  preflight: { category: 'normal', type: 0, subtype: 0 },
-  takeoffCruise: { category: 'normal', type: 0, subtype: 1 },
-  landing: { category: 'normal', type: 0, subtype: 2 },
-  other: { category: 'normal', type: 0, subtype: 3 },
-  abnormal: { category: 'abnormal', type: 1, subtype: 4 },
-  emergency: { category: 'emergency', type: 2, subtype: 4 },
+const sections: Record<Section, SectionPlace> = {
+  [Section.Preflight]: { category: Category.Normal, type: 0, subtype: 0 },
+  [Section.TakeoffCruise]: { category: Category.Normal, type: 0, subtype: 1 },
+  [Section.Landing]: { category: Category.Normal, type: 0, subtype: 2 },
+  [Section.Other]: { category: Category.Normal, type: 0, subtype: 3 },
+  [Section.Abnormal]: { category: Category.Abnormal, type: 1, subtype: 4 },
+  [Section.Emergency]: { category: Category.Emergency, type: 2, subtype: 4 },
 };
 
 /** The section for a group: the one its title names when it is a normal group, and `other` when the title names none or several. */
-function findSection({ category, title }: ChecklistGroup): GarminPilotSection {
-  if (category !== 'normal') {
-    return category;
+function findSection({ category, title }: ChecklistGroup): Section {
+  switch (category) {
+    case Category.Abnormal:
+      return Section.Abnormal;
+    case Category.Emergency:
+      return Section.Emergency;
+    case Category.Normal: {
+      const named = findSectionsInTitle(title);
+      return named.length === 1 && named[0] ? named[0] : Section.Other;
+    }
   }
-  const named = findSectionsInTitle(title);
-  return named.length === 1 && named[0] ? named[0] : 'other';
 }
 
 /** Whether a title is the app's own name for a section: "Takeoff/Cruise" for `takeoffCruise`. */
-function isSectionName(title: string, section: GarminPilotSection): boolean {
+function isSectionName(title: string, section: Section): boolean {
   return title.toLowerCase().replace(/[\s/-]/g, '') === section.toLowerCase();
 }
 
-function findCompletion(category: ChecklistCategory): number {
-  return category === 'normal'
+function findCompletion(category: Category): number {
+  return category === Category.Normal
     ? completions.nextChecklist
     : completions.nothing;
 }
@@ -121,12 +128,12 @@ export function renderGarminPilotFile(
 
   file.groups.forEach((group, groupIndex) => {
     if (group.checklists.length === 0) {
-      losses.push({ code: 'emptyGroupLeftOut', groupIndex });
+      losses.push({ code: LossCode.EmptyGroupLeftOut, groupIndex });
       return;
     }
     const section = findSection(group);
     if (!isSectionName(group.title, section)) {
-      losses.push({ code: 'groupTitleReplaced', groupIndex, section });
+      losses.push({ code: LossCode.GroupTitleReplaced, groupIndex, section });
     }
     const { type, subtype } = sections[section];
 
@@ -158,7 +165,7 @@ export function renderGarminPilotFile(
   if (checklists.length === 0) {
     return {
       contents: '',
-      losses: losses.filter(({ code }) => code !== 'missingName'),
+      losses: losses.filter(({ code }) => code !== LossCode.MissingName),
     };
   }
   const contents = {
@@ -203,7 +210,7 @@ function findBinderName(file: ChecklistFile): {
         ? 'registration'
         : undefined;
   const missingName: MissingNameLoss = {
-    code: 'missingName',
+    code: LossCode.MissingName,
     ...(field && { field }),
   };
   return {
@@ -221,33 +228,41 @@ function formatItem(
   location: ItemLocation,
   losses: ExportLoss[],
 ): Pick<GarminPilotItem, 'title' | 'action' | 'itemType'> | undefined {
-  if (item.type === 'blank') {
-    losses.push({ code: 'blankLeftOut', ...location });
+  if (item.type === ItemType.Blank) {
+    losses.push({ code: LossCode.BlankLeftOut, ...location });
     return undefined;
   }
   const spellOut = () => {
-    losses.push({ code: 'itemTypeSpelledOut', ...location, type: item.type });
+    losses.push({
+      code: LossCode.ItemTypeSpelledOut,
+      ...location,
+      type: item.type,
+    });
   };
   const formatText = () => {
     switch (item.type) {
-      case 'challenge':
+      case ItemType.Challenge:
         return {
           itemType: CHECK_ITEM,
           title: item.challenge,
           action: item.response ?? '',
         };
-      case 'title':
+      case ItemType.Title:
         return { itemType: NOTE_ITEM, title: item.text, action: '' };
-      case 'text':
-        losses.push({ code: 'itemTypeLeftOut', ...location, type: 'text' });
+      case ItemType.Text:
+        losses.push({
+          code: LossCode.ItemTypeLeftOut,
+          ...location,
+          type: ItemType.Text,
+        });
         return { itemType: NOTE_ITEM, title: '', action: item.text };
-      case 'note':
+      case ItemType.Note:
         if (!splitKeyword(item.text)?.text) {
           return { itemType: NOTE_ITEM, title: '', action: item.text };
         }
         break;
-      case 'caution':
-      case 'warning':
+      case ItemType.Caution:
+      case ItemType.Warning:
         break;
     }
     // A note that starts with a keyword is spelled out too, or it would be read as that type.
@@ -260,14 +275,18 @@ function formatItem(
   };
 
   const written = formatText();
-  if (item.type === 'challenge' && item.memory) {
-    losses.push({ code: 'memoryLeftOut', ...location });
+  if (item.type === ItemType.Challenge && item.memory) {
+    losses.push({ code: LossCode.MemoryLeftOut, ...location });
   }
   if (item.centered) {
-    losses.push({ code: 'centeringLeftOut', ...location });
+    losses.push({ code: LossCode.CenteringLeftOut, ...location });
   }
   if (item.indent !== undefined) {
-    losses.push({ code: 'indentLeftOut', ...location, indent: item.indent });
+    losses.push({
+      code: LossCode.IndentLeftOut,
+      ...location,
+      indent: item.indent,
+    });
   }
   return written;
 }
@@ -295,7 +314,7 @@ export async function readGarminPilot(
     hasErrors: hasChecklistErrors(problems),
   });
   const report = (
-    code: ChecklistReadProblemCode,
+    code: ReadCode,
     severity: ChecklistReadProblem['severity'],
     location?: LineLocation,
   ) => {
@@ -303,19 +322,19 @@ export async function readGarminPilot(
   };
 
   if (!hasGzipSignature(bytes)) {
-    report('wrongSignature', 'error');
+    report(ReadCode.WrongSignature, Severity.Error);
     return buildResult();
   }
   const content = await unpackContent(bytes);
   if (!content) {
-    report('unreadableContents', 'error');
+    report(ReadCode.UnreadableContents, Severity.Error);
     return buildResult();
   }
   if (
     content.dataModelVersion !== VERSION ||
     content.packageTypeVersion !== VERSION
   ) {
-    report('unknownRevision', 'warning');
+    report(ReadCode.UnknownRevision, Severity.Warning);
   }
 
   const binders = content.objects.flatMap((object) => object.binders);
@@ -323,7 +342,7 @@ export async function readGarminPilot(
   const items = content.objects.flatMap((object) => object.checklistItems);
   const [binder, ...otherBinders] = binders;
   otherBinders.forEach(() => {
-    report('otherBinderLeftOut', 'error');
+    report(ReadCode.OtherBinderLeftOut, Severity.Error);
   });
 
   const name = [binder?.name, content.name].find(
@@ -332,23 +351,23 @@ export async function readGarminPilot(
   if (name) {
     metadata.name = joinLines(name);
     if (hasSeveralLines(name)) {
-      report('multilineText', 'warning');
+      report(ReadCode.MultilineText, Severity.Warning);
     }
   }
 
   const checklistsById = new Map(checklists.map((one) => [one.uuid, one]));
   const itemsById = new Map(items.map((item) => [item.uuid, item]));
-  const groupIndexes = new Map<GarminPilotSection, number>();
+  const groupIndexes = new Map<Section, number>();
 
   for (const id of binder?.checklists ?? checklistsById.keys()) {
     const checklist = checklistsById.get(id);
     if (!checklist) {
-      report('missingReference', 'error');
+      report(ReadCode.MissingReference, Severity.Error);
       continue;
     }
     const title = joinLines(checklist.name);
     if (title === '') {
-      report('missingText', 'error');
+      report(ReadCode.MissingText, Severity.Error);
       continue;
     }
 
@@ -367,16 +386,16 @@ export async function readGarminPilot(
     group.checklists.push({ title, items: read });
 
     if (!known) {
-      report('unknownType', 'warning', location);
+      report(ReadCode.UnknownType, Severity.Warning, location);
     }
     if (hasSeveralLines(checklist.name)) {
-      report('multilineText', 'warning', location);
+      report(ReadCode.MultilineText, Severity.Warning, location);
     }
     if (
       typeof checklist.completionItem === 'number' &&
       checklist.completionItem !== findCompletion(category)
     ) {
-      report('completionLeftOut', 'warning', location);
+      report(ReadCode.CompletionLeftOut, Severity.Warning, location);
     }
     for (const itemId of checklist.checklistItems) {
       const item = itemsById.get(itemId);
@@ -384,11 +403,11 @@ export async function readGarminPilot(
         const itemLocation = { ...location, itemIndex: read.length };
         read.push(
           ...readItem(item, (code) => {
-            report(code, 'warning', itemLocation);
+            report(code, Severity.Warning, itemLocation);
           }),
         );
       } else {
-        report('missingReference', 'error', location);
+        report(ReadCode.MissingReference, Severity.Error, location);
       }
     }
   }
@@ -401,7 +420,7 @@ export async function readGarminPilot(
     held
       .filter(({ uuid }) => !ids.has(uuid))
       .forEach(() => {
-        report('lineOutsideChecklist', 'error');
+        report(ReadCode.LineOutsideChecklist, Severity.Error);
       });
   };
   reportUnreferenced(
@@ -432,12 +451,12 @@ async function unpackContent(
   }
 }
 
-const sectionNames = Object.keys(sections) as GarminPilotSection[];
+const sectionNames = Object.values(Section);
 
 function findChecklistSection({
   type,
   subtype,
-}: GarminPilotChecklist): GarminPilotSection | undefined {
+}: GarminPilotChecklist): Section | undefined {
   return sectionNames.find(
     (name) =>
       sections[name].type === type && sections[name].subtype === subtype,
@@ -445,49 +464,47 @@ function findChecklistSection({
 }
 
 /** The section of a checklist's category when its subtype is not known, and `other` when neither is. */
-function findNearestSection({
-  type,
-}: GarminPilotChecklist): GarminPilotSection {
+function findNearestSection({ type }: GarminPilotChecklist): Section {
   return (
-    (['abnormal', 'emergency'] as const).find(
+    [Section.Abnormal, Section.Emergency].find(
       (name) => sections[name].type === type,
-    ) ?? 'other'
+    ) ?? Section.Other
   );
 }
 
 /** Reads one item: a note as an item for its title and one for each line of its body, and anything else as a challenge. An item with no text is a blank. */
 function readItem(
   { title, action, itemType }: GarminPilotItem,
-  warn: (code: ChecklistReadProblemCode) => void,
+  warn: (code: ReadCode) => void,
 ): ChecklistItem[] {
   if (isLiveDataItem(itemType)) {
-    warn('liveDataLeftOut');
+    warn(ReadCode.LiveDataLeftOut);
   } else if (itemType !== CHECK_ITEM && itemType !== NOTE_ITEM) {
-    warn('unknownType');
+    warn(ReadCode.UnknownType);
   }
   if (hasSeveralLines(title) || hasSeveralLines(action)) {
-    warn('multilineText');
+    warn(ReadCode.MultilineText);
   }
 
   const text = joinLines(title);
   const response = joinLines(action);
   if (text === '' && response === '') {
-    warn('missingText');
-    return [{ type: 'blank' }];
+    warn(ReadCode.MissingText);
+    return [{ type: ItemType.Blank }];
   }
   if (itemType === NOTE_ITEM) {
     return [
-      ...(text === '' ? [] : [{ type: 'title' as const, text }]),
+      ...(text === '' ? [] : [{ type: ItemType.Title as const, text }]),
       ...readNoteBody(action ?? ''),
     ];
   }
   if (text === '') {
-    warn('missingText');
-    return [{ type: 'challenge', challenge: response }];
+    warn(ReadCode.MissingText);
+    return [{ type: ItemType.Challenge, challenge: response }];
   }
   return [
     {
-      type: 'challenge',
+      type: ItemType.Challenge,
       challenge: text,
       ...(response !== '' && { response }),
     },

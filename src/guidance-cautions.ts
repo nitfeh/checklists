@@ -1,6 +1,6 @@
 import type { ItemLocation } from '@/export-losses.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
-import type { ChecklistItem } from '@/schemas/checklist-item.js';
+import { type ChecklistItem, ItemType } from '@/schemas/checklist-item.js';
 import type { Checklist } from '@/schemas/checklist.js';
 import type {
   GuidancePhase,
@@ -8,9 +8,22 @@ import type {
 } from '@/schemas/guidance-settings.js';
 import { foldText } from '@/text-folding.js';
 
+/** What a `GuidanceCaution` reports. */
+export enum CautionCode {
+  MissingPhase = 'missingPhase',
+  ChallengeSpelledDifferently = 'challengeSpelledDifferently',
+  ResponseSpelledDifferently = 'responseSpelledDifferently',
+  LongChecklist = 'longChecklist',
+  TooManyMemoryItems = 'tooManyMemoryItems',
+  MemoryItemsNotFirst = 'memoryItemsNotFirst',
+  StatuslessResponse = 'statuslessResponse',
+  CautionAfterAction = 'cautionAfterAction',
+  NoCompletionLine = 'noCompletionLine',
+}
+
 /** No checklist is for a phase of flight in `phases`. */
 export interface MissingPhaseCaution {
-  code: 'missingPhase';
+  code: CautionCode.MissingPhase;
   phaseId: string;
 }
 
@@ -22,19 +35,19 @@ export interface Spelling {
 
 /** One challenge written in more than one way: the same once case, spaces and punctuation are removed. */
 export interface ChallengeSpelledDifferentlyCaution {
-  code: 'challengeSpelledDifferently';
+  code: CautionCode.ChallengeSpelledDifferently;
   spellings: Spelling[];
 }
 
 /** One response written in more than one way: the same once case, spaces and punctuation are removed. */
 export interface ResponseSpelledDifferentlyCaution {
-  code: 'responseSpelledDifferently';
+  code: CautionCode.ResponseSpelledDifferently;
   spellings: Spelling[];
 }
 
 /** A checklist with more challenges than `maxChecks`. */
 export interface LongChecklistCaution {
-  code: 'longChecklist';
+  code: CautionCode.LongChecklist;
   groupIndex: number;
   checklistIndex: number;
   checkCount: number;
@@ -42,7 +55,7 @@ export interface LongChecklistCaution {
 
 /** A checklist with more memory items than `maxMemoryItems`. */
 export interface TooManyMemoryItemsCaution {
-  code: 'tooManyMemoryItems';
+  code: CautionCode.TooManyMemoryItems;
   groupIndex: number;
   checklistIndex: number;
   memoryItemCount: number;
@@ -50,23 +63,23 @@ export interface TooManyMemoryItemsCaution {
 
 /** The first memory item of a checklist that comes after a challenge that is not one. */
 export interface MemoryItemsNotFirstCaution extends ItemLocation {
-  code: 'memoryItemsNotFirst';
+  code: CautionCode.MemoryItemsNotFirst;
 }
 
 /** A challenge whose response is only words in `statuslessResponses`. */
 export interface StatuslessResponseCaution extends ItemLocation {
-  code: 'statuslessResponse';
+  code: CautionCode.StatuslessResponse;
 }
 
 /** A caution or a warning after the challenge at `actionIndex`, which it is about: indented under it, or after it at the end of the checklist. */
 export interface CautionAfterActionCaution extends ItemLocation {
-  code: 'cautionAfterAction';
+  code: CautionCode.CautionAfterAction;
   actionIndex: number;
 }
 
 /** A checklist whose last line has none of `completionPhrases`. */
 export interface NoCompletionLineCaution {
-  code: 'noCompletionLine';
+  code: CautionCode.NoCompletionLine;
   groupIndex: number;
   checklistIndex: number;
 }
@@ -82,7 +95,6 @@ export type GuidanceCaution =
   | StatuslessResponseCaution
   | CautionAfterActionCaution
   | NoCompletionLineCaution;
-export type GuidanceCautionCode = GuidanceCaution['code'];
 
 /** Returns what the guidance on checklist design advises against in a file: phases with no checklist, then challenges and responses spelled more than one way, then for each checklist its length, its memory items, its items in order and its last line. A check that needs a setting runs only when it is given. */
 export function findGuidanceCautions(
@@ -92,13 +104,13 @@ export function findGuidanceCautions(
   const cautions: GuidanceCaution[] = findMissingPhases(
     file,
     settings.phases ?? [],
-  ).map((phaseId) => ({ code: 'missingPhase', phaseId }));
+  ).map((phaseId) => ({ code: CautionCode.MissingPhase, phaseId }));
 
   for (const spellings of findSpellings(file, 'challenge')) {
-    cautions.push({ code: 'challengeSpelledDifferently', spellings });
+    cautions.push({ code: CautionCode.ChallengeSpelledDifferently, spellings });
   }
   for (const spellings of findSpellings(file, 'response')) {
-    cautions.push({ code: 'responseSpelledDifferently', spellings });
+    cautions.push({ code: CautionCode.ResponseSpelledDifferently, spellings });
   }
 
   file.groups.forEach((group, groupIndex) => {
@@ -126,10 +138,10 @@ function findChecklistCautions(
   settings: GuidanceSettings,
 ): GuidanceCaution[] {
   const cautions: GuidanceCaution[] = [];
-  const checks = items.filter((item) => item.type === 'challenge');
+  const checks = items.filter((item) => item.type === ItemType.Challenge);
   if (settings.maxChecks !== undefined && checks.length > settings.maxChecks) {
     cautions.push({
-      code: 'longChecklist',
+      code: CautionCode.LongChecklist,
       ...location,
       checkCount: checks.length,
     });
@@ -139,7 +151,11 @@ function findChecklistCautions(
     settings.maxMemoryItems !== undefined &&
     memoryItemCount > settings.maxMemoryItems
   ) {
-    cautions.push({ code: 'tooManyMemoryItems', ...location, memoryItemCount });
+    cautions.push({
+      code: CautionCode.TooManyMemoryItems,
+      ...location,
+      memoryItemCount,
+    });
   }
 
   const isStatusless =
@@ -148,24 +164,24 @@ function findChecklistCautions(
       : buildStatuslessTest(settings.statuslessResponses);
   const lastActionIndex = findLastIndex(
     items,
-    (item) => item.type === 'challenge',
+    (item) => item.type === ItemType.Challenge,
   );
   const isTrailing = items
     .slice(lastActionIndex + 1)
-    .every((item) => item.type === 'blank' || isCautionary(item));
+    .every((item) => item.type === ItemType.Blank || isCautionary(item));
   let hasPlainCheck = false;
   let isMemoryOrderReported = false;
 
   items.forEach((item, itemIndex) => {
     const at = { ...location, itemIndex };
-    if (item.type === 'challenge') {
+    if (item.type === ItemType.Challenge) {
       if (item.memory && hasPlainCheck && !isMemoryOrderReported) {
-        cautions.push({ code: 'memoryItemsNotFirst', ...at });
+        cautions.push({ code: CautionCode.MemoryItemsNotFirst, ...at });
         isMemoryOrderReported = true;
       }
       hasPlainCheck ||= item.memory === undefined;
       if (item.response !== undefined && isStatusless(item.response)) {
-        cautions.push({ code: 'statuslessResponse', ...at });
+        cautions.push({ code: CautionCode.StatuslessResponse, ...at });
       }
       return;
     }
@@ -174,13 +190,13 @@ function findChecklistCautions(
     }
     const previous = items[itemIndex - 1];
     if (
-      previous?.type === 'challenge' &&
+      previous?.type === ItemType.Challenge &&
       !previous.centered &&
       !item.centered &&
       (item.indent ?? 0) > (previous.indent ?? 0)
     ) {
       cautions.push({
-        code: 'cautionAfterAction',
+        code: CautionCode.CautionAfterAction,
         ...at,
         actionIndex: itemIndex - 1,
       });
@@ -190,20 +206,21 @@ function findChecklistCautions(
       isTrailing
     ) {
       cautions.push({
-        code: 'cautionAfterAction',
+        code: CautionCode.CautionAfterAction,
         ...at,
         actionIndex: lastActionIndex,
       });
     }
   });
 
-  const last = items[findLastIndex(items, (item) => item.type !== 'blank')];
+  const last =
+    items[findLastIndex(items, (item) => item.type !== ItemType.Blank)];
   if (
     settings.completionPhrases !== undefined &&
     last !== undefined &&
     !hasPhrase(last, settings.completionPhrases)
   ) {
-    cautions.push({ code: 'noCompletionLine', ...location });
+    cautions.push({ code: CautionCode.NoCompletionLine, ...location });
   }
   return cautions;
 }
@@ -222,8 +239,11 @@ function findLastIndex<T>(
 
 function isCautionary(
   item: ChecklistItem,
-): item is Extract<ChecklistItem, { type: 'caution' | 'warning' }> {
-  return item.type === 'caution' || item.type === 'warning';
+): item is Extract<
+  ChecklistItem,
+  { type: ItemType.Caution | ItemType.Warning }
+> {
+  return item.type === ItemType.Caution || item.type === ItemType.Warning;
 }
 
 /** Folded, with one space between words and no full stop at the end. */
@@ -248,9 +268,9 @@ function buildStatuslessTest(
 /** Whether an item's text holds one of the phrases as whole words, folded. */
 function hasPhrase(item: ChecklistItem, phrases: readonly string[]): boolean {
   const text = foldText(
-    item.type === 'blank'
+    item.type === ItemType.Blank
       ? ''
-      : item.type === 'challenge'
+      : item.type === ItemType.Challenge
         ? `${item.challenge} ${item.response ?? ''}`
         : item.text,
   );
@@ -316,7 +336,7 @@ function findSpellings(
   file.groups.forEach((group, groupIndex) => {
     group.checklists.forEach((checklist, checklistIndex) => {
       checklist.items.forEach((item, itemIndex) => {
-        const text = item.type === 'challenge' ? item[part] : undefined;
+        const text = item.type === ItemType.Challenge ? item[part] : undefined;
         const key = text === undefined ? '' : compact(text);
         if (text === undefined || key === '') {
           return;

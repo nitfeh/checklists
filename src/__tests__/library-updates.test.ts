@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  Category,
+  ChangeKind,
   type Checklist,
   type ChecklistFile,
   type ChecklistItem,
+  ClashKind,
+  ItemType,
+  LibraryStatus,
   attachToLibrary,
   checklistFileSchema,
   compareChecklistFiles,
@@ -16,8 +21,8 @@ import {
 
 const challenge = (text: string, response?: string): ChecklistItem =>
   response === undefined
-    ? { type: 'challenge', challenge: text }
-    : { type: 'challenge', challenge: text, response };
+    ? { type: ItemType.Challenge, challenge: text }
+    : { type: ItemType.Challenge, challenge: text, response };
 
 // Our own items. The last two pairs are GAMA Specification No. 1's (§3.5, §4.5).
 const controls = challenge('Flight Controls', 'FREE AND CORRECT');
@@ -38,7 +43,9 @@ function buildLibrary(...entries: Checklist[]): ChecklistFile {
     formatVersion: 1,
     id: 'club',
     metadata: { name: 'Club checklists' },
-    groups: [{ title: 'Normal', category: 'normal', checklists: entries }],
+    groups: [
+      { title: 'Normal', category: Category.Normal, checklists: entries },
+    ],
   };
 }
 
@@ -46,7 +53,7 @@ function buildAircraft(...checklists: Checklist[]): ChecklistFile {
   return {
     formatVersion: 1,
     metadata: { makeAndModel: 'Trainer', registration: 'N12345' },
-    groups: [{ title: 'Normal', category: 'normal', checklists }],
+    groups: [{ title: 'Normal', category: Category.Normal, checklists }],
   };
 }
 
@@ -113,13 +120,13 @@ describe('mergeChecklists', () => {
       items: [controls, fuel, lean],
       clashes: [
         {
-          kind: 'title',
+          kind: ClashKind.Title,
           asTaken: 'Before takeoff',
           kept: 'Run-up',
           offered: 'Before take-off',
         },
         {
-          kind: 'items',
+          kind: ClashKind.Items,
           index: 2,
           asTaken: [mixture],
           kept: [lean],
@@ -141,7 +148,7 @@ describe('mergeChecklists', () => {
       items: [seat, controls],
       clashes: [
         {
-          kind: 'items',
+          kind: ClashKind.Items,
           index: 0,
           asTaken: [],
           kept: [seat],
@@ -165,16 +172,16 @@ describe('findLibraryStatus', () => {
       {
         groupIndex: 0,
         checklistIndex: 0,
-        status: 'inStep',
+        status: LibraryStatus.InStep,
         origin,
         localChanges: {
           titleChanged: false,
           items: [
-            { kind: 'added', afterIndex: 0 },
-            { kind: 'kept', beforeIndex: 0, afterIndex: 1 },
-            { kind: 'kept', beforeIndex: 1, afterIndex: 2 },
-            { kind: 'kept', beforeIndex: 2, afterIndex: 3 },
-            { kind: 'kept', beforeIndex: 3, afterIndex: 4 },
+            { kind: ChangeKind.Added, afterIndex: 0 },
+            { kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 1 },
+            { kind: ChangeKind.Kept, beforeIndex: 1, afterIndex: 2 },
+            { kind: ChangeKind.Kept, beforeIndex: 2, afterIndex: 3 },
+            { kind: ChangeKind.Kept, beforeIndex: 3, afterIndex: 4 },
           ],
         },
       },
@@ -190,17 +197,17 @@ describe('findLibraryStatus', () => {
       buildLibrary(fixed),
     ]);
     expect(status).toMatchObject({
-      status: 'changedInPlace',
+      status: LibraryStatus.ChangedInPlace,
       update: {
         version: 1,
         changes: {
           titleChanged: false,
           items: [
-            { kind: 'kept', beforeIndex: 0, afterIndex: 0 },
-            { kind: 'kept', beforeIndex: 1, afterIndex: 1 },
-            { kind: 'kept', beforeIndex: 2, afterIndex: 2 },
-            { kind: 'kept', beforeIndex: 3, afterIndex: 3 },
-            { kind: 'added', afterIndex: 4 },
+            { kind: ChangeKind.Kept, beforeIndex: 0, afterIndex: 0 },
+            { kind: ChangeKind.Kept, beforeIndex: 1, afterIndex: 1 },
+            { kind: ChangeKind.Kept, beforeIndex: 2, afterIndex: 2 },
+            { kind: ChangeKind.Kept, beforeIndex: 3, afterIndex: 3 },
+            { kind: ChangeKind.Added, afterIndex: 4 },
           ],
         },
         clashes: [],
@@ -220,9 +227,9 @@ describe('findLibraryStatus', () => {
         ({ checklistIndex, status }) => [checklistIndex, status],
       ),
     ).toEqual([
-      [0, 'newerVersion'],
-      [1, 'entryGone'],
-      [2, 'libraryNotGiven'],
+      [0, LibraryStatus.NewerVersion],
+      [1, LibraryStatus.EntryGone],
+      [2, LibraryStatus.LibraryNotGiven],
     ]);
   });
 });
@@ -247,7 +254,7 @@ describe('takeLibraryUpdate', () => {
       buildLibrary(newer),
     ]);
     expect(result).toEqual({
-      status: 'updated',
+      status: LibraryStatus.Updated,
       file: buildAircraft({
         title: newer.title,
         items: newer.items,
@@ -264,7 +271,7 @@ describe('takeLibraryUpdate', () => {
       [buildLibrary(newer)],
     );
     expect(result).toEqual({
-      status: 'updated',
+      status: LibraryStatus.Updated,
       file: buildAircraft({
         title: 'Run-up',
         items: [seat, ...newer.items],
@@ -272,18 +279,18 @@ describe('takeLibraryUpdate', () => {
       }),
       clashes: [
         {
-          kind: 'title',
+          kind: ClashKind.Title,
           asTaken: 'Before takeoff',
           kept: 'Run-up',
           offered: 'Before take-off',
         },
       ],
     });
-    if (result.status !== 'updated') {
+    if (result.status !== LibraryStatus.Updated) {
       return;
     }
     const [status] = findLibraryStatus(result.file, [buildLibrary(newer)]);
-    expect(status?.status).toBe('inStep');
+    expect(status?.status).toBe(LibraryStatus.InStep);
     expect(status?.localChanges.titleChanged).toBe(true);
   });
 
@@ -295,10 +302,10 @@ describe('takeLibraryUpdate', () => {
       [buildLibrary(newer)],
     );
     expect(result).toMatchObject({
-      status: 'updated',
+      status: LibraryStatus.Updated,
       clashes: [
         {
-          kind: 'items',
+          kind: ClashKind.Items,
           index: 2,
           asTaken: [mixture],
           kept: [lean],
@@ -306,7 +313,7 @@ describe('takeLibraryUpdate', () => {
         },
       ],
     });
-    if (result.status !== 'updated') {
+    if (result.status !== LibraryStatus.Updated) {
       return;
     }
     expect(getChecklist(result.file)?.items).toEqual([
@@ -316,9 +323,9 @@ describe('takeLibraryUpdate', () => {
       carbHeat,
     ]);
     const [status] = findLibraryStatus(result.file, [buildLibrary(newer)]);
-    expect(status?.status).toBe('inStep');
+    expect(status?.status).toBe(LibraryStatus.InStep);
     expect(status?.localChanges.items).toContainEqual({
-      kind: 'changed',
+      kind: ChangeKind.Changed,
       beforeIndex: 2,
       afterIndex: 2,
     });
@@ -327,33 +334,37 @@ describe('takeLibraryUpdate', () => {
   it('returns the file as it was when there is nothing to take', () => {
     const aircraft = buildAircraft(copy(entry.items));
     expect(takeLibraryUpdate(aircraft, at, [buildLibrary(entry)])).toEqual({
-      status: 'inStep',
+      status: LibraryStatus.InStep,
       file: aircraft,
     });
     expect(takeLibraryUpdate(aircraft, at, [])).toEqual({
-      status: 'libraryNotGiven',
+      status: LibraryStatus.LibraryNotGiven,
       file: aircraft,
     });
     expect(takeLibraryUpdate(aircraft, at, [buildLibrary()])).toEqual({
-      status: 'entryGone',
+      status: LibraryStatus.EntryGone,
       file: aircraft,
     });
     expect(
       takeLibraryUpdate(aircraft, { groupIndex: 0, checklistIndex: 5 }, []),
-    ).toEqual({ status: 'noOrigin' });
+    ).toEqual({ status: LibraryStatus.NoOrigin });
   });
 
   it('gives back the very same file when there is nothing to take', () => {
     const aircraft = buildAircraft(copy(entry.items));
     const result = takeLibraryUpdate(aircraft, at, [buildLibrary(entry)]);
-    expect(result.status === 'inStep' && result.file).toBe(aircraft);
+    expect(result.status === LibraryStatus.InStep && result.file).toBe(
+      aircraft,
+    );
   });
 
   it('moves the origin for a new version that changed nothing', () => {
     const result = takeLibraryUpdate(buildAircraft(copy(entry.items)), at, [
       buildLibrary({ ...entry, version: 2 }),
     ]);
-    expect(result.status === 'updated' && getChecklist(result.file)).toEqual({
+    expect(
+      result.status === LibraryStatus.Updated && getChecklist(result.file),
+    ).toEqual({
       ...copy(entry.items),
       origin: { ...origin, version: 2 },
     });
@@ -373,7 +384,7 @@ describe('promoteToLibrary', () => {
         version: newVersion ? 2 : 1,
       };
       expect(result).toEqual({
-        status: 'promoted',
+        status: LibraryStatus.Promoted,
         library: buildLibrary(promoted),
         file: buildAircraft({
           title: entry.title,
@@ -386,9 +397,12 @@ describe('promoteToLibrary', () => {
         }),
         clashes: [],
       });
-      if (result.status === 'promoted') {
+      if (result.status === LibraryStatus.Promoted) {
         expect(findLibraryStatus(result.file, [result.library])).toMatchObject([
-          { status: 'inStep', localChanges: { titleChanged: false } },
+          {
+            status: LibraryStatus.InStep,
+            localChanges: { titleChanged: false },
+          },
         ]);
       }
     }
@@ -405,17 +419,17 @@ describe('promoteToLibrary', () => {
       { newVersion: true },
     );
     expect(result).toMatchObject({
-      status: 'promoted',
+      status: LibraryStatus.Promoted,
       clashes: [
         {
-          kind: 'items',
+          kind: ClashKind.Items,
           asTaken: [fuel, mixture],
           kept: [fuel, set],
           offered: [lean],
         },
       ],
     });
-    if (result.status !== 'promoted') {
+    if (result.status !== LibraryStatus.Promoted) {
       return;
     }
     expect(result.library.groups[0]?.checklists[0]).toEqual({
@@ -434,14 +448,14 @@ describe('promoteToLibrary', () => {
   it('says why nothing was promoted', () => {
     const aircraft = buildAircraft(copy(entry.items));
     expect(promoteToLibrary(aircraft, at, [], { newVersion: false })).toEqual({
-      status: 'libraryNotGiven',
+      status: LibraryStatus.LibraryNotGiven,
     });
     expect(
       promoteToLibrary(aircraft, at, [buildLibrary()], { newVersion: false }),
-    ).toEqual({ status: 'entryGone' });
+    ).toEqual({ status: LibraryStatus.EntryGone });
     expect(
       promoteToLibrary(buildAircraft(), at, [], { newVersion: false }),
-    ).toEqual({ status: 'noOrigin' });
+    ).toEqual({ status: LibraryStatus.NoOrigin });
   });
 });
 
@@ -458,10 +472,10 @@ describe('attachToLibrary', () => {
       'before-takeoff',
     );
     expect(result).toEqual({
-      status: 'attached',
+      status: LibraryStatus.Attached,
       file: buildAircraft(copy([seat, ...entry.items])),
     });
-    if (result.status === 'attached') {
+    if (result.status === LibraryStatus.Attached) {
       expect(checklistFileSchema.parse(result.file)).toEqual(result.file);
     }
   });
@@ -470,11 +484,11 @@ describe('attachToLibrary', () => {
     const aircraft = buildAircraft({ title: 'Cruise', items: [] });
     const { id: _id, ...noId } = buildLibrary(entry);
     expect(attachToLibrary(aircraft, at, noId, 'before-takeoff')).toEqual({
-      status: 'libraryHasNoId',
+      status: LibraryStatus.LibraryHasNoId,
     });
     expect(
       attachToLibrary(aircraft, at, buildLibrary(entry), 'cruise'),
-    ).toEqual({ status: 'entryNotFound' });
+    ).toEqual({ status: LibraryStatus.EntryNotFound });
     expect(
       attachToLibrary(
         aircraft,
@@ -482,7 +496,7 @@ describe('attachToLibrary', () => {
         buildLibrary(entry),
         'before-takeoff',
       ),
-    ).toEqual({ status: 'noChecklist' });
+    ).toEqual({ status: LibraryStatus.NoChecklist });
   });
 
   it('attaches again to a library that arrives with no ids, matched by title', () => {
@@ -492,7 +506,7 @@ describe('attachToLibrary', () => {
       groups: [
         {
           title: 'Normal',
-          category: 'normal',
+          category: Category.Normal,
           checklists: [{ title: 'BEFORE TAKEOFF', items: entry.items }],
         },
       ],
@@ -504,18 +518,18 @@ describe('attachToLibrary', () => {
     });
 
     for (const group of compareChecklistFiles(library, aircraft).groups) {
-      if (group.kind !== 'matched') {
+      if (group.kind !== ChangeKind.Matched) {
         continue;
       }
       for (const checklist of group.checklists) {
         const entryId =
-          checklist.kind === 'matched'
+          checklist.kind === ChangeKind.Matched
             ? library.groups[group.beforeIndex]?.checklists[
                 checklist.beforeIndex
               ]?.id
             : undefined;
         const result =
-          checklist.kind === 'matched' && entryId !== undefined
+          checklist.kind === ChangeKind.Matched && entryId !== undefined
             ? attachToLibrary(
                 aircraft,
                 {
@@ -526,7 +540,7 @@ describe('attachToLibrary', () => {
                 entryId,
               )
             : undefined;
-        if (result?.status === 'attached') {
+        if (result?.status === LibraryStatus.Attached) {
           aircraft = result.file;
         }
       }
@@ -534,13 +548,13 @@ describe('attachToLibrary', () => {
 
     const [status] = findLibraryStatus(aircraft, [library]);
     expect(status).toMatchObject({
-      status: 'inStep',
+      status: LibraryStatus.InStep,
       origin: { libraryId: library.id, title: 'BEFORE TAKEOFF', version: 1 },
       localChanges: { titleChanged: true },
     });
     expect(
-      status?.localChanges.items.filter(({ kind }) => kind !== 'kept'),
-    ).toEqual([{ kind: 'added', afterIndex: 0 }]);
+      status?.localChanges.items.filter(({ kind }) => kind !== ChangeKind.Kept),
+    ).toEqual([{ kind: ChangeKind.Added, afterIndex: 0 }]);
   });
 });
 
@@ -572,7 +586,7 @@ describe('libraries in layers', () => {
       groups: [
         {
           title: 'Normal',
-          category: 'normal' as const,
+          category: Category.Normal,
           checklists: [
             { ...entry, items: [controls, fullest, mixture, carbHeat] },
           ],
@@ -580,8 +594,11 @@ describe('libraries in layers', () => {
       ],
     };
     const clubTook = takeLibraryUpdate(club, at, [fixedBase]);
-    expect(clubTook).toMatchObject({ status: 'updated', clashes: [] });
-    if (clubTook.status !== 'updated') {
+    expect(clubTook).toMatchObject({
+      status: LibraryStatus.Updated,
+      clashes: [],
+    });
+    if (clubTook.status !== LibraryStatus.Updated) {
       return;
     }
     const raised = {
@@ -596,11 +613,11 @@ describe('libraries in layers', () => {
     };
 
     expect(findLibraryStatus(aircraft, [raised])).toMatchObject([
-      { status: 'newerVersion' },
+      { status: LibraryStatus.NewerVersion },
     ]);
     const aircraftTook = takeLibraryUpdate(aircraft, at, [raised]);
     expect(
-      aircraftTook.status === 'updated' &&
+      aircraftTook.status === LibraryStatus.Updated &&
         getChecklist(aircraftTook.file)?.items,
     ).toEqual([controls, fullest, mixture, carbHeat, seat]);
   });

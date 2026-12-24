@@ -1,18 +1,18 @@
 import { z } from 'zod';
 
 import type { ChecklistMetadata } from '@/schemas/checklist-file.js';
-import type { ChecklistItemType } from '@/schemas/checklist-item.js';
+import type { ItemType } from '@/schemas/checklist-item.js';
 
 /** The formats this package writes and reads, each named for the tool its file is for. */
-export const checklistFormatIdSchema = z.enum([
-  'dynonSkyview',
-  'afs',
-  'grt',
-  'garminAce',
-  'garminPilot',
-  'foreflight',
-]);
-export type ChecklistFormatId = z.infer<typeof checklistFormatIdSchema>;
+export enum Format {
+  DynonSkyview = 'dynonSkyview',
+  Afs = 'afs',
+  Grt = 'grt',
+  GarminAce = 'garminAce',
+  GarminPilot = 'garminPilot',
+  Foreflight = 'foreflight',
+}
+export const formatSchema = z.enum(Format);
 
 /** The characters a format shows: printable ASCII without `excluded`, and those in `added`. */
 export interface ChecklistCharacterSet {
@@ -20,13 +20,18 @@ export interface ChecklistCharacterSet {
   added: string;
 }
 
-/** Where a format's file is opened: an app on an electronic flight bag, or a display installed in the aircraft. */
-export type ChecklistDestination = 'efb' | 'aircraft';
+/** Where a format's file is opened. */
+export enum Destination {
+  /** An app on an electronic flight bag. */
+  Efb = 'efb',
+  /** A display installed in the aircraft. */
+  Aircraft = 'aircraft',
+}
 
 /** A format and what it carries. */
 export interface ChecklistFormat {
-  id: ChecklistFormatId;
-  destination: ChecklistDestination;
+  id: Format;
+  destination: Destination;
   /** With its dot. */
   extension: string;
   /** The name a written file is given. */
@@ -36,7 +41,7 @@ export interface ChecklistFormat {
   carriesGroups: boolean;
   carriesEmptyChecklists: boolean;
   /** The item types that stay themselves. The others are spelled out, or left out. */
-  itemTypes: readonly ChecklistItemType[];
+  itemTypes: readonly ItemType[];
   carriesIndent: boolean;
   carriesCentering: boolean;
   /** Whether it marks memory items. */

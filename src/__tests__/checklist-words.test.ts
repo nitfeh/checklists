@@ -9,7 +9,7 @@ import {
   sectionWords,
   splitKeyword,
 } from '@/checklist-words.js';
-import { foldText } from '@/checklists.js';
+import { ItemType, foldText } from '@/checklists.js';
 
 describe('the table of words', () => {
   it('holds each form under one meaning only', () => {
@@ -27,17 +27,17 @@ describe('the table of words', () => {
 
 describe('splitKeyword', () => {
   it.each([
-    ['WARNING: Fire', 'warning', 'Fire'],
-    ['caution : Hot', 'caution', 'Hot'],
-    ['Note:', 'note', ''],
-    ['Nóte: A', 'note', 'A'],
-    ['تحذير: اهبط فورًا', 'warning', 'اهبط فورًا'],
-    ['تنبيه: سطح ساخن', 'caution', 'سطح ساخن'],
-    ['ملاحظة: انظر اللوحة', 'note', 'انظر اللوحة'],
-    ['تَحذير : حريق', 'warning', 'حريق'],
-    ['تحـذير: حريق', 'warning', 'حريق'],
-    ['\u200Fتحذير: حريق', 'warning', 'حريق'],
-    ['ملاحظه: الوقود: ممتلئ', 'note', 'الوقود: ممتلئ'],
+    ['WARNING: Fire', ItemType.Warning, 'Fire'],
+    ['caution : Hot', ItemType.Caution, 'Hot'],
+    ['Note:', ItemType.Note, ''],
+    ['Nóte: A', ItemType.Note, 'A'],
+    ['تحذير: اهبط فورًا', ItemType.Warning, 'اهبط فورًا'],
+    ['تنبيه: سطح ساخن', ItemType.Caution, 'سطح ساخن'],
+    ['ملاحظة: انظر اللوحة', ItemType.Note, 'انظر اللوحة'],
+    ['تَحذير : حريق', ItemType.Warning, 'حريق'],
+    ['تحـذير: حريق', ItemType.Warning, 'حريق'],
+    ['\u200Fتحذير: حريق', ItemType.Warning, 'حريق'],
+    ['ملاحظه: الوقود: ممتلئ', ItemType.Note, 'الوقود: ممتلئ'],
   ])('parts "%s"', (text, type, rest) => {
     expect(splitKeyword(text)).toEqual({ type, text: rest });
   });

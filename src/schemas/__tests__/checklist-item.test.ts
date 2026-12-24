@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type ChecklistItem,
+  ItemType,
   checklistItemSchema,
   lineSchema,
   maxIndent,
@@ -33,14 +34,14 @@ describe('lineSchema', () => {
 describe('checklistItemSchema', () => {
   it('accepts every type of item', () => {
     const items: ChecklistItem[] = [
-      { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
-      { type: 'challenge', challenge: 'Takeoff briefing' },
-      { type: 'title', text: 'Engine' },
-      { type: 'text', text: 'Both magnetos' },
-      { type: 'note', text: 'Check the placard.' },
-      { type: 'caution', text: 'Hot surface.' },
-      { type: 'warning', text: 'Land as soon as possible.' },
-      { type: 'blank' },
+      { type: ItemType.Challenge, challenge: 'Mixture', response: 'RICH' },
+      { type: ItemType.Challenge, challenge: 'Takeoff briefing' },
+      { type: ItemType.Title, text: 'Engine' },
+      { type: ItemType.Text, text: 'Both magnetos' },
+      { type: ItemType.Note, text: 'Check the placard.' },
+      { type: ItemType.Caution, text: 'Hot surface.' },
+      { type: ItemType.Warning, text: 'Land as soon as possible.' },
+      { type: ItemType.Blank },
     ];
     for (const item of items) {
       expect(checklistItemSchema.parse(item)).toEqual(item);

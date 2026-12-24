@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  Category,
+  CautionCode,
   type ChecklistFile,
   type ChecklistGroup,
   type ChecklistItem,
+  ItemType,
   completionPhrasePreset,
   findGuidanceCautions,
   guidanceCautionSources,
@@ -29,7 +32,7 @@ const handbookPhases = [
 ];
 
 const mixture: ChecklistItem = {
-  type: 'challenge',
+  type: ItemType.Challenge,
   challenge: 'Mixture',
   response: 'RICH',
 };
@@ -40,10 +43,10 @@ function buildFile(...groups: ChecklistGroup[]): ChecklistFile {
 
 function buildGroup(
   titles: string[],
-  category: ChecklistGroup['category'] = 'normal',
+  category: ChecklistGroup['category'] = Category.Normal,
 ): ChecklistGroup {
   return {
-    title: category === 'normal' ? 'Normal' : 'Emergency',
+    title: category === Category.Normal ? 'Normal' : 'Emergency',
     category,
     checklists: titles.map((title) => ({ title, items: [mixture] })),
   };
@@ -53,7 +56,7 @@ function buildGroup(
 function buildList(items: ChecklistItem[]): ChecklistFile {
   return buildFile({
     title: 'Normal',
-    category: 'normal',
+    category: Category.Normal,
     checklists: [{ title: 'List', items }],
   });
 }
@@ -68,7 +71,7 @@ describe('findGuidanceCautions', () => {
   it('finds nothing in a plain checklist with no settings', () => {
     expect(
       findGuidanceCautions(
-        buildList([mixture, { type: 'challenge', challenge: 'Flaps' }]),
+        buildList([mixture, { type: ItemType.Challenge, challenge: 'Flaps' }]),
       ),
     ).toEqual([]);
   });
@@ -86,14 +89,14 @@ describe('findGuidanceCautions', () => {
       ];
       const file = buildList(
         responses.map((response) => ({
-          type: 'challenge',
+          type: ItemType.Challenge,
           challenge: 'Altimeter',
           response,
         })),
       );
       expect(findGuidanceCautions(file, settings)).toEqual(
         responses.map((_, index) => ({
-          code: 'statuslessResponse',
+          code: CautionCode.StatuslessResponse,
           ...at(index),
         })),
       );
@@ -101,18 +104,30 @@ describe('findGuidanceCautions', () => {
 
     it('finds the words whatever their marks, hamzas and tatweel', () => {
       const file = buildList([
-        { type: 'challenge', challenge: 'الوقود', response: 'تمّ الفحص' },
-        { type: 'challenge', challenge: 'الزيت', response: 'تم الفحـص.' },
-        { type: 'challenge', challenge: 'البطارية', response: 'ﺗﻢ ﺍﻟﻔﺤﺺ' },
-        { type: 'challenge', challenge: 'القلابات', response: 'تم الفحص ٣٠' },
+        { type: ItemType.Challenge, challenge: 'الوقود', response: 'تمّ الفحص' },
+        {
+          type: ItemType.Challenge,
+          challenge: 'الزيت',
+          response: 'تم الفحـص.',
+        },
+        {
+          type: ItemType.Challenge,
+          challenge: 'البطارية',
+          response: 'ﺗﻢ ﺍﻟﻔﺤﺺ',
+        },
+        {
+          type: ItemType.Challenge,
+          challenge: 'القلابات',
+          response: 'تم الفحص ٣٠',
+        },
       ]);
       expect(
         findGuidanceCautions(file, {
           statuslessResponses: ['تم الفحص'],
-        }).filter(({ code }) => code === 'statuslessResponse'),
+        }).filter(({ code }) => code === CautionCode.StatuslessResponse),
       ).toEqual(
         [0, 1, 2].map((index) => ({
-          code: 'statuslessResponse',
+          code: CautionCode.StatuslessResponse,
           ...at(index),
         })),
       );
@@ -120,16 +135,20 @@ describe('findGuidanceCautions', () => {
 
     it('passes a response that states a value, and a challenge with none', () => {
       const file = buildList([
-        { type: 'challenge', challenge: 'Altimeter', response: 'SET 29.92' },
-        { type: 'challenge', challenge: 'Flaps', response: 'UP' },
-        { type: 'challenge', challenge: 'Takeoff briefing' },
+        {
+          type: ItemType.Challenge,
+          challenge: 'Altimeter',
+          response: 'SET 29.92',
+        },
+        { type: ItemType.Challenge, challenge: 'Flaps', response: 'UP' },
+        { type: ItemType.Challenge, challenge: 'Takeoff briefing' },
       ]);
       expect(findGuidanceCautions(file, settings)).toEqual([]);
     });
 
     it('runs only when the words are given', () => {
       const file = buildList([
-        { type: 'challenge', challenge: 'Altimeter', response: 'SET' },
+        { type: ItemType.Challenge, challenge: 'Altimeter', response: 'SET' },
       ]);
       expect(findGuidanceCautions(file)).toEqual([]);
     });
@@ -139,14 +158,14 @@ describe('findGuidanceCautions', () => {
     it('finds a checklist with more challenges than the most, counting challenges only', () => {
       const items: ChecklistItem[] = [
         mixture,
-        { type: 'note', text: 'Check the placard.' },
-        { type: 'blank' },
+        { type: ItemType.Note, text: 'Check the placard.' },
+        { type: ItemType.Blank },
         mixture,
         mixture,
       ];
       expect(findGuidanceCautions(buildList(items), { maxChecks: 2 })).toEqual([
         {
-          code: 'longChecklist',
+          code: CautionCode.LongChecklist,
           groupIndex: 0,
           checklistIndex: 0,
           checkCount: 3,
@@ -164,17 +183,17 @@ describe('findGuidanceCautions', () => {
     it('passes a last line with a phrase in any item type, whatever its case', () => {
       const lasts: ChecklistItem[] = [
         {
-          type: 'challenge',
+          type: ItemType.Challenge,
           challenge: 'Before takeoff checklist',
           response: 'COMPLETE',
         },
-        { type: 'text', text: 'Checklist completed' },
-        { type: 'title', text: 'End of drill' },
+        { type: ItemType.Text, text: 'Checklist completed' },
+        { type: ItemType.Title, text: 'End of drill' },
       ];
       for (const last of lasts) {
         expect(
           findGuidanceCautions(
-            buildList([mixture, last, { type: 'blank' }]),
+            buildList([mixture, last, { type: ItemType.Blank }]),
             settings,
           ),
         ).toEqual([]);
@@ -184,24 +203,32 @@ describe('findGuidanceCautions', () => {
     it('passes a phrase whatever its marks, and finds it only as whole words', () => {
       const arabic = { completionPhrases: ['اكتملت'] };
       const build = (text: string) =>
-        buildList([mixture, { type: 'text', text }]);
+        buildList([mixture, { type: ItemType.Text, text }]);
       expect(findGuidanceCautions(build('اكتملتْ القائمة'), arabic)).toEqual([]);
       expect(findGuidanceCautions(build('القائمة: اكتمـلت'), arabic)).toEqual(
         [],
       );
       expect(findGuidanceCautions(build('مااكتملت'), arabic)).toEqual([
-        { code: 'noCompletionLine', groupIndex: 0, checklistIndex: 0 },
+        {
+          code: CautionCode.NoCompletionLine,
+          groupIndex: 0,
+          checklistIndex: 0,
+        },
       ]);
     });
 
     it('finds a last line without one, matching whole words only', () => {
       for (const last of [
         mixture,
-        { type: 'text', text: 'Incomplete' } as const,
-        { type: 'text', text: 'End of the drill' } as const,
+        { type: ItemType.Text, text: 'Incomplete' } as const,
+        { type: ItemType.Text, text: 'End of the drill' } as const,
       ]) {
         expect(findGuidanceCautions(buildList([last]), settings)).toEqual([
-          { code: 'noCompletionLine', groupIndex: 0, checklistIndex: 0 },
+          {
+            code: CautionCode.NoCompletionLine,
+            groupIndex: 0,
+            checklistIndex: 0,
+          },
         ]);
       }
     });
@@ -209,7 +236,7 @@ describe('findGuidanceCautions', () => {
     it('leaves an empty checklist to findChecklistProblems', () => {
       expect(findGuidanceCautions(buildList([]), settings)).toEqual([]);
       expect(
-        findGuidanceCautions(buildList([{ type: 'blank' }]), settings),
+        findGuidanceCautions(buildList([{ type: ItemType.Blank }]), settings),
       ).toEqual([]);
     });
   });
@@ -229,7 +256,10 @@ describe('findGuidanceCautions', () => {
         findGuidanceCautions(
           buildFile(buildGroup(['Before take-off', 'Cruise'])),
           handbook,
-        ).map((caution) => caution.code === 'missingPhase' && caution.phaseId),
+        ).map(
+          (caution) =>
+            caution.code === CautionCode.MissingPhase && caution.phaseId,
+        ),
       ).toEqual([
         'preflightInspection',
         'beforeEngineStart',
@@ -247,12 +277,12 @@ describe('findGuidanceCautions', () => {
       const phases = [
         {
           id: 'beforeTakeoff',
-          category: 'normal' as const,
+          category: Category.Normal,
           titles: ['قبل الإقلاع'],
         },
         {
           id: 'cruise',
-          category: 'normal' as const,
+          category: Category.Normal,
           titles: ['الطيران المستوي'],
         },
       ];
@@ -260,14 +290,17 @@ describe('findGuidanceCautions', () => {
         findGuidanceCautions(buildFile(buildGroup(['قبلَ الاقلاع'])), {
           phases,
         }),
-      ).toEqual([{ code: 'missingPhase', phaseId: 'cruise' }]);
+      ).toEqual([{ code: CautionCode.MissingPhase, phaseId: 'cruise' }]);
     });
 
     it('counts a checklist for the phase whose title it holds at most length', () => {
       const phases = findGuidanceCautions(
         buildFile(buildGroup(['Before engine start', 'After landing'])),
         handbook,
-      ).map((caution) => caution.code === 'missingPhase' && caution.phaseId);
+      ).map(
+        (caution) =>
+          caution.code === CautionCode.MissingPhase && caution.phaseId,
+      );
       expect(phases).toContain('engineStarting');
       expect(phases).toContain('beforeLanding');
       expect(phases).not.toContain('beforeEngineStart');
@@ -285,24 +318,29 @@ describe('findGuidanceCautions', () => {
       ]);
       expect(
         findGuidanceCautions(
-          buildFile(normal, buildGroup(['Engine fire'], 'emergency')),
+          buildFile(normal, buildGroup(['Engine fire'], Category.Emergency)),
           regulation,
         ),
       ).toEqual([]);
       expect(findGuidanceCautions(buildFile(normal), regulation)).toEqual([
-        { code: 'missingPhase', phaseId: 'emergencies' },
+        { code: CautionCode.MissingPhase, phaseId: 'emergencies' },
       ]);
       expect(
-        findGuidanceCautions(buildFile(buildGroup(['Cruise'], 'emergency')), {
-          phases: [{ id: 'cruise', category: 'normal', titles: ['cruise'] }],
-        }),
-      ).toEqual([{ code: 'missingPhase', phaseId: 'cruise' }]);
+        findGuidanceCautions(
+          buildFile(buildGroup(['Cruise'], Category.Emergency)),
+          {
+            phases: [
+              { id: 'cruise', category: Category.Normal, titles: ['cruise'] },
+            ],
+          },
+        ),
+      ).toEqual([{ code: CautionCode.MissingPhase, phaseId: 'cruise' }]);
     });
   });
 
   describe('memory items', () => {
     const memory = (challenge: string): ChecklistItem => ({
-      type: 'challenge',
+      type: ItemType.Challenge,
       challenge,
       response: 'OFF',
       memory: true,
@@ -320,7 +358,7 @@ describe('findGuidanceCautions', () => {
         }),
       ).toEqual([
         {
-          code: 'tooManyMemoryItems',
+          code: CautionCode.TooManyMemoryItems,
           groupIndex: 0,
           checklistIndex: 0,
           memoryItemCount: 3,
@@ -337,14 +375,14 @@ describe('findGuidanceCautions', () => {
       expect(
         findGuidanceCautions(
           buildList([
-            { type: 'warning', text: 'Land as soon as possible.' },
+            { type: ItemType.Warning, text: 'Land as soon as possible.' },
             memory('Mixture'),
             mixture,
             memory('Fuel'),
             memory('Master'),
           ]),
         ),
-      ).toEqual([{ code: 'memoryItemsNotFirst', ...at(3) }]);
+      ).toEqual([{ code: CautionCode.MemoryItemsNotFirst, ...at(3) }]);
     });
   });
 
@@ -352,21 +390,41 @@ describe('findGuidanceCautions', () => {
     it('finds a challenge and a response written two ways across checklists', () => {
       const file = buildFile({
         title: 'Normal',
-        category: 'normal',
+        category: Category.Normal,
         checklists: [
           {
             title: 'Before takeoff',
             items: [
-              { type: 'challenge', challenge: 'Fuel pump', response: 'ON' },
-              { type: 'challenge', challenge: 'Carb heat', response: 'COLD' },
+              {
+                type: ItemType.Challenge,
+                challenge: 'Fuel pump',
+                response: 'ON',
+              },
+              {
+                type: ItemType.Challenge,
+                challenge: 'Carb heat',
+                response: 'COLD',
+              },
             ],
           },
           {
             title: 'Before landing',
             items: [
-              { type: 'challenge', challenge: 'FUEL PUMP', response: 'On' },
-              { type: 'challenge', challenge: 'Fuel-pump', response: 'ON' },
-              { type: 'challenge', challenge: 'Carb heat', response: 'HOT' },
+              {
+                type: ItemType.Challenge,
+                challenge: 'FUEL PUMP',
+                response: 'On',
+              },
+              {
+                type: ItemType.Challenge,
+                challenge: 'Fuel-pump',
+                response: 'ON',
+              },
+              {
+                type: ItemType.Challenge,
+                challenge: 'Carb heat',
+                response: 'HOT',
+              },
             ],
           },
         ],
@@ -378,7 +436,7 @@ describe('findGuidanceCautions', () => {
       });
       expect(findGuidanceCautions(file)).toEqual([
         {
-          code: 'challengeSpelledDifferently',
+          code: CautionCode.ChallengeSpelledDifferently,
           spellings: [
             { text: 'Fuel pump', items: [location(0, 0)] },
             { text: 'FUEL PUMP', items: [location(1, 0)] },
@@ -386,7 +444,7 @@ describe('findGuidanceCautions', () => {
           ],
         },
         {
-          code: 'responseSpelledDifferently',
+          code: CautionCode.ResponseSpelledDifferently,
           spellings: [
             { text: 'ON', items: [location(0, 0), location(1, 1)] },
             { text: 'On', items: [location(1, 0)] },
@@ -398,28 +456,28 @@ describe('findGuidanceCautions', () => {
 
   it('finds one word written with and without its marks, and one number in two kinds of digits', () => {
     const file = buildList([
-      { type: 'challenge', challenge: 'المولد', response: 'مغلق' },
-      { type: 'challenge', challenge: 'المولِّد', response: 'مُغلق' },
-      { type: 'challenge', challenge: 'القلابات', response: '٣٠' },
-      { type: 'challenge', challenge: 'القلابات', response: '30' },
+      { type: ItemType.Challenge, challenge: 'المولد', response: 'مغلق' },
+      { type: ItemType.Challenge, challenge: 'المولِّد', response: 'مُغلق' },
+      { type: ItemType.Challenge, challenge: 'القلابات', response: '٣٠' },
+      { type: ItemType.Challenge, challenge: 'القلابات', response: '30' },
     ]);
     expect(findGuidanceCautions(file)).toEqual([
       {
-        code: 'challengeSpelledDifferently',
+        code: CautionCode.ChallengeSpelledDifferently,
         spellings: [
           { text: 'المولد', items: [at(0)] },
           { text: 'المولِّد', items: [at(1)] },
         ],
       },
       {
-        code: 'responseSpelledDifferently',
+        code: CautionCode.ResponseSpelledDifferently,
         spellings: [
           { text: 'مغلق', items: [at(0)] },
           { text: 'مُغلق', items: [at(1)] },
         ],
       },
       {
-        code: 'responseSpelledDifferently',
+        code: CautionCode.ResponseSpelledDifferently,
         spellings: [
           { text: '٣٠', items: [at(2)] },
           { text: '30', items: [at(3)] },
@@ -429,8 +487,14 @@ describe('findGuidanceCautions', () => {
   });
 
   describe('cautionAfterAction', () => {
-    const caution: ChecklistItem = { type: 'caution', text: 'Hot surface.' };
-    const warning: ChecklistItem = { type: 'warning', text: 'Land now.' };
+    const caution: ChecklistItem = {
+      type: ItemType.Caution,
+      text: 'Hot surface.',
+    };
+    const warning: ChecklistItem = {
+      type: ItemType.Warning,
+      text: 'Land now.',
+    };
 
     it('finds a caution indented under the challenge before it', () => {
       expect(
@@ -439,22 +503,30 @@ describe('findGuidanceCautions', () => {
             mixture,
             { ...caution, indent: 1 },
             mixture,
-            { type: 'challenge', challenge: 'Flaps', indent: 1 },
+            { type: ItemType.Challenge, challenge: 'Flaps', indent: 1 },
             { ...warning, indent: 1 },
             mixture,
           ]),
         ),
-      ).toEqual([{ code: 'cautionAfterAction', ...at(1), actionIndex: 0 }]);
+      ).toEqual([
+        { code: CautionCode.CautionAfterAction, ...at(1), actionIndex: 0 },
+      ]);
     });
 
     it('finds cautions and warnings after the last challenge', () => {
       expect(
         findGuidanceCautions(
-          buildList([caution, mixture, { type: 'blank' }, warning, caution]),
+          buildList([
+            caution,
+            mixture,
+            { type: ItemType.Blank },
+            warning,
+            caution,
+          ]),
         ),
       ).toEqual([
-        { code: 'cautionAfterAction', ...at(3), actionIndex: 1 },
-        { code: 'cautionAfterAction', ...at(4), actionIndex: 1 },
+        { code: CautionCode.CautionAfterAction, ...at(3), actionIndex: 1 },
+        { code: CautionCode.CautionAfterAction, ...at(4), actionIndex: 1 },
       ]);
     });
 
@@ -467,7 +539,7 @@ describe('findGuidanceCautions', () => {
             caution,
             mixture,
             caution,
-            { type: 'note', text: 'Then land.' },
+            { type: ItemType.Note, text: 'Then land.' },
           ]),
         ),
       ).toEqual([]);
@@ -478,12 +550,16 @@ describe('findGuidanceCautions', () => {
     const file = buildFile(
       {
         title: 'Normal',
-        category: 'normal',
+        category: Category.Normal,
         checklists: [
           {
             title: 'Cruise',
             items: [
-              { type: 'challenge', challenge: 'Altimeter', response: 'SET' },
+              {
+                type: ItemType.Challenge,
+                challenge: 'Altimeter',
+                response: 'SET',
+              },
               mixture,
             ],
           },
@@ -491,7 +567,7 @@ describe('findGuidanceCautions', () => {
       },
       {
         title: 'Emergency',
-        category: 'emergency',
+        category: Category.Emergency,
         checklists: [
           {
             title: 'Engine fire',
@@ -505,15 +581,17 @@ describe('findGuidanceCautions', () => {
         statuslessResponses: statuslessResponsePreset.value,
         maxChecks: 1,
         completionPhrases: completionPhrasePreset.value,
-        phases: [{ id: 'descent', category: 'normal', titles: ['descent'] }],
+        phases: [
+          { id: 'descent', category: Category.Normal, titles: ['descent'] },
+        ],
       }).map(({ code }) => code),
     ).toEqual([
-      'missingPhase',
-      'challengeSpelledDifferently',
-      'longChecklist',
-      'statuslessResponse',
-      'noCompletionLine',
-      'noCompletionLine',
+      CautionCode.MissingPhase,
+      CautionCode.ChallengeSpelledDifferently,
+      CautionCode.LongChecklist,
+      CautionCode.StatuslessResponse,
+      CautionCode.NoCompletionLine,
+      CautionCode.NoCompletionLine,
     ]);
   });
 });
@@ -542,7 +620,7 @@ describe('guidanceSettingsSchema', () => {
     );
     expect(
       guidanceSettingsSchema.safeParse({
-        phases: [{ id: 'taxi', category: 'normal', titles: ['--'] }],
+        phases: [{ id: 'taxi', category: Category.Normal, titles: ['--'] }],
       }).success,
     ).toBe(false);
   });

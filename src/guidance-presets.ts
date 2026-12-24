@@ -1,26 +1,26 @@
-import type { GuidanceCautionCode } from '@/guidance-cautions.js';
+import { CautionCode } from '@/guidance-cautions.js';
+import { Category } from '@/schemas/checklist-group.js';
 import type { GuidancePhase } from '@/schemas/guidance-settings.js';
 
-/**
- * The guidance a check comes from.
- * - `faa1995`: FAA, Human Performance Considerations in the Use and Design of Aircraft Checklists, January 1995.
- * - `ac120_71b`: FAA Advisory Circular 120-71B, Standard Operating Procedures and Pilot Monitoring Duties for Flight Deck Crewmembers, 10 January 2017.
- * - `deganiWiener1990`: Degani and Wiener, Human Factors of Flight-Deck Checklists: The Normal Checklist, NASA CR-177549, May 1990.
- * - `cap676`: UK CAA CAP 676, Guidance on the Design, Presentation and Use of Emergency and Abnormal Checklists, Issue 3, 30 August 2006.
- * - `airplaneFlyingHandbook`: FAA Airplane Flying Handbook, FAA-H-8083-3C.
- * - `cfr91_503`: 14 CFR 91.503.
- */
-export type GuidanceDocument =
-  | 'faa1995'
-  | 'ac120_71b'
-  | 'deganiWiener1990'
-  | 'cap676'
-  | 'airplaneFlyingHandbook'
-  | 'cfr91_503';
+/** The guidance a check comes from. */
+export enum Guidance {
+  /** FAA, Human Performance Considerations in the Use and Design of Aircraft Checklists, January 1995. */
+  Faa1995 = 'faa1995',
+  /** FAA Advisory Circular 120-71B, Standard Operating Procedures and Pilot Monitoring Duties for Flight Deck Crewmembers, 10 January 2017. */
+  Ac120_71b = 'ac120_71b',
+  /** Degani and Wiener, Human Factors of Flight-Deck Checklists: The Normal Checklist, NASA CR-177549, May 1990. */
+  DeganiWiener1990 = 'deganiWiener1990',
+  /** UK CAA CAP 676, Guidance on the Design, Presentation and Use of Emergency and Abnormal Checklists, Issue 3, 30 August 2006. */
+  Cap676 = 'cap676',
+  /** FAA Airplane Flying Handbook, FAA-H-8083-3C. */
+  AirplaneFlyingHandbook = 'airplaneFlyingHandbook',
+  /** 14 CFR 91.503. */
+  Cfr91_503 = 'cfr91_503',
+}
 
 /** Where in a document a check comes from, as the document numbers its chapters, paragraphs and pages. */
 export interface GuidanceCitation {
-  document: GuidanceDocument;
+  document: Guidance;
   chapter?: string;
   paragraph?: string;
   page?: string;
@@ -36,9 +36,9 @@ export interface GuidancePreset<Value> {
 export const statuslessResponsePreset: GuidancePreset<string[]> = {
   value: ['As required', 'Checked', 'Check', 'Set', 'Tested', 'Completed'],
   sources: [
-    { document: 'faa1995', page: '42–43' },
-    { document: 'ac120_71b', paragraph: '5.4' },
-    { document: 'deganiWiener1990', paragraph: '6.2.3', page: '41' },
+    { document: Guidance.Faa1995, page: '42–43' },
+    { document: Guidance.Ac120_71b, paragraph: '5.4' },
+    { document: Guidance.DeganiWiener1990, paragraph: '6.2.3', page: '41' },
   ],
 };
 
@@ -46,9 +46,9 @@ export const statuslessResponsePreset: GuidancePreset<string[]> = {
 export const completionPhrasePreset: GuidancePreset<string[]> = {
   value: ['complete', 'completed', 'end of drill'],
   sources: [
-    { document: 'ac120_71b', paragraph: '4.6.5' },
-    { document: 'ac120_71b', paragraph: '5.1.6' },
-    { document: 'cap676', chapter: '7', paragraph: '3.2', page: '7-9' },
+    { document: Guidance.Ac120_71b, paragraph: '4.6.5' },
+    { document: Guidance.Ac120_71b, paragraph: '5.1.6' },
+    { document: Guidance.Cap676, chapter: '7', paragraph: '3.2', page: '7-9' },
   ],
 };
 
@@ -60,20 +60,30 @@ export const memoryItemPresets: Record<
   /** "less than three items". */
   ac120_71b: {
     value: 2,
-    sources: [{ document: 'ac120_71b', paragraph: '4.2.5' }],
+    sources: [{ document: Guidance.Ac120_71b, paragraph: '4.2.5' }],
   },
   /** "preferably fewer than four". */
   cap676: {
     value: 3,
     sources: [
-      { document: 'cap676', chapter: '7', paragraph: '2.6', page: '7-7' },
+      {
+        document: Guidance.Cap676,
+        chapter: '7',
+        paragraph: '2.6',
+        page: '7-7',
+      },
     ],
   },
   /** "certainly no more than six for multi-crew operations". */
   cap676MultiCrew: {
     value: 6,
     sources: [
-      { document: 'cap676', chapter: '7', paragraph: '2.6', page: '7-7' },
+      {
+        document: Guidance.Cap676,
+        chapter: '7',
+        paragraph: '2.6',
+        page: '7-7',
+      },
     ],
   },
 };
@@ -95,107 +105,123 @@ export const phasePresets: Record<
     value: [
       {
         id: 'preflightInspection',
-        category: 'normal',
+        category: Category.Normal,
         titles: ['preflight', 'walkaround'],
       },
       {
         id: 'beforeEngineStart',
-        category: 'normal',
+        category: Category.Normal,
         titles: beforeEngineStartTitles,
       },
       {
         id: 'engineStarting',
-        category: 'normal',
+        category: Category.Normal,
         titles: ['engine start', 'starting engine', 'start engine'],
       },
       {
         id: 'beforeTaxiing',
-        category: 'normal',
+        category: Category.Normal,
         titles: ['before taxi', 'taxi'],
       },
       {
         id: 'beforeTakeoff',
-        category: 'normal',
+        category: Category.Normal,
         titles: ['before takeoff', 'run up'],
       },
       {
         id: 'afterTakeoff',
-        category: 'normal',
+        category: Category.Normal,
         titles: ['after takeoff', 'climb'],
       },
-      { id: 'cruise', category: 'normal', titles: ['cruise'] },
-      { id: 'descent', category: 'normal', titles: ['descent'] },
+      { id: 'cruise', category: Category.Normal, titles: ['cruise'] },
+      { id: 'descent', category: Category.Normal, titles: ['descent'] },
       {
         id: 'beforeLanding',
-        category: 'normal',
+        category: Category.Normal,
         titles: ['before landing', 'landing'],
       },
-      { id: 'afterLanding', category: 'normal', titles: ['after landing'] },
+      {
+        id: 'afterLanding',
+        category: Category.Normal,
+        titles: ['after landing'],
+      },
       {
         id: 'engineShutdownAndSecuring',
-        category: 'normal',
+        category: Category.Normal,
         titles: shutdownTitles,
       },
     ],
-    sources: [{ document: 'airplaneFlyingHandbook', page: '1-15' }],
+    sources: [{ document: Guidance.AirplaneFlyingHandbook, page: '1-15' }],
   },
   /** The procedures a cockpit checklist must contain under 14 CFR 91.503(b). */
   cfr91_503: {
     value: [
       {
         id: 'beforeStartingEngines',
-        category: 'normal',
+        category: Category.Normal,
         titles: beforeEngineStartTitles,
       },
       {
         id: 'beforeTakeoff',
-        category: 'normal',
+        category: Category.Normal,
         titles: ['before takeoff', 'run up'],
       },
-      { id: 'cruise', category: 'normal', titles: ['cruise'] },
+      { id: 'cruise', category: Category.Normal, titles: ['cruise'] },
       {
         id: 'beforeLanding',
-        category: 'normal',
+        category: Category.Normal,
         titles: ['before landing', 'landing'],
       },
-      { id: 'afterLanding', category: 'normal', titles: ['after landing'] },
-      { id: 'stoppingEngines', category: 'normal', titles: shutdownTitles },
-      { id: 'emergencies', category: 'emergency', titles: [] },
+      {
+        id: 'afterLanding',
+        category: Category.Normal,
+        titles: ['after landing'],
+      },
+      {
+        id: 'stoppingEngines',
+        category: Category.Normal,
+        titles: shutdownTitles,
+      },
+      { id: 'emergencies', category: Category.Emergency, titles: [] },
     ],
-    sources: [{ document: 'cfr91_503', paragraph: '(b)' }],
+    sources: [{ document: Guidance.Cfr91_503, paragraph: '(b)' }],
   },
 };
 
 /** The guidance behind each caution `findGuidanceCautions` returns. */
 export const guidanceCautionSources: Record<
-  GuidanceCautionCode,
+  CautionCode,
   readonly GuidanceCitation[]
 > = {
-  missingPhase: [
-    { document: 'airplaneFlyingHandbook', page: '1-15' },
-    { document: 'cfr91_503', paragraph: '(b)' },
+  [CautionCode.MissingPhase]: [
+    { document: Guidance.AirplaneFlyingHandbook, page: '1-15' },
+    { document: Guidance.Cfr91_503, paragraph: '(b)' },
   ],
-  challengeSpelledDifferently: [{ document: 'ac120_71b', paragraph: '4.3.1' }],
-  responseSpelledDifferently: [{ document: 'ac120_71b', paragraph: '4.3.1' }],
-  longChecklist: [
-    { document: 'faa1995', page: '41' },
-    { document: 'deganiWiener1990', paragraph: '7.1.1', page: '48' },
+  [CautionCode.ChallengeSpelledDifferently]: [
+    { document: Guidance.Ac120_71b, paragraph: '4.3.1' },
   ],
-  tooManyMemoryItems: [
-    { document: 'ac120_71b', paragraph: '4.2.5' },
-    { document: 'cap676', chapter: '7', paragraph: '2.6', page: '7-7' },
+  [CautionCode.ResponseSpelledDifferently]: [
+    { document: Guidance.Ac120_71b, paragraph: '4.3.1' },
   ],
-  memoryItemsNotFirst: [
-    { document: 'faa1995', page: '42' },
-    { document: 'cap676', chapter: '7', paragraph: '2.6', page: '7-7' },
+  [CautionCode.LongChecklist]: [
+    { document: Guidance.Faa1995, page: '41' },
+    { document: Guidance.DeganiWiener1990, paragraph: '7.1.1', page: '48' },
   ],
-  statuslessResponse: statuslessResponsePreset.sources,
-  cautionAfterAction: [
-    { document: 'cap676', chapter: '7', paragraph: '2.7', page: '7-7' },
-    { document: 'ac120_71b', paragraph: '4.7' },
+  [CautionCode.TooManyMemoryItems]: [
+    { document: Guidance.Ac120_71b, paragraph: '4.2.5' },
+    { document: Guidance.Cap676, chapter: '7', paragraph: '2.6', page: '7-7' },
   ],
-  noCompletionLine: [
+  [CautionCode.MemoryItemsNotFirst]: [
+    { document: Guidance.Faa1995, page: '42' },
+    { document: Guidance.Cap676, chapter: '7', paragraph: '2.6', page: '7-7' },
+  ],
+  [CautionCode.StatuslessResponse]: statuslessResponsePreset.sources,
+  [CautionCode.CautionAfterAction]: [
+    { document: Guidance.Cap676, chapter: '7', paragraph: '2.7', page: '7-7' },
+    { document: Guidance.Ac120_71b, paragraph: '4.7' },
+  ],
+  [CautionCode.NoCompletionLine]: [
     ...completionPhrasePreset.sources,
-    { document: 'deganiWiener1990', paragraph: '5.3', page: '31' },
+    { document: Guidance.DeganiWiener1990, paragraph: '5.3', page: '31' },
   ],
 };

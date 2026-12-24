@@ -10,22 +10,29 @@ import {
   checklistFormatVersion,
 } from '@/schemas/checklist-file.js';
 
+/** How reading a checklist file ended. */
+export enum ParseStatus {
+  Parsed = 'parsed',
+  UnsupportedFormatVersion = 'unsupportedFormatVersion',
+  Invalid = 'invalid',
+}
+
 /** A checklist file read and valid by its schema. `hasErrors` is true when `findChecklistProblems` finds an error-level problem. */
 export interface ParsedChecklistFile {
-  status: 'parsed';
+  status: ParseStatus.Parsed;
   file: ChecklistFile;
   hasErrors: boolean;
 }
 
 /** A checklist file in a format newer than this package reads. */
 export interface UnsupportedChecklistFormatVersion {
-  status: 'unsupportedFormatVersion';
+  status: ParseStatus.UnsupportedFormatVersion;
   formatVersion: number;
 }
 
 /** A checklist file the schema rejects. */
 export interface InvalidChecklistFile {
-  status: 'invalid';
+  status: ParseStatus.Invalid;
   error: z.ZodError;
 }
 
@@ -43,17 +50,17 @@ export function parseChecklistFile(input: unknown): ChecklistFileParseResult {
     Number.isInteger(formatVersion) &&
     formatVersion > checklistFormatVersion
   ) {
-    return { status: 'unsupportedFormatVersion', formatVersion };
+    return { status: ParseStatus.UnsupportedFormatVersion, formatVersion };
   }
 
   const result = checklistFileSchema.safeParse(input);
   return result.success
     ? {
-        status: 'parsed',
+        status: ParseStatus.Parsed,
         file: result.data,
         hasErrors: hasChecklistErrors(findChecklistProblems(result.data)),
       }
-    : { status: 'invalid', error: result.error };
+    : { status: ParseStatus.Invalid, error: result.error };
 }
 
 function findFormatVersion(input: unknown): number | undefined {

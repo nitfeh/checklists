@@ -1,26 +1,36 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
-import { hasChecklistErrors } from '@/checklist-problems.js';
-import type {
-  ExportLoss,
-  LongRunDisplay,
-  TextLocation,
+import { Severity, hasChecklistErrors } from '@/checklist-problems.js';
+import {
+  Display,
+  type ExportLoss,
+  LossCode,
+  type TextLocation,
 } from '@/export-losses.js';
 import { computeCrc32 } from '@/formats/crc-32.js';
 import { findMetadataLosses, fitCharacters } from '@/formats/format-fitting.js';
 import type { RenderedFile } from '@/formats/rendered-file.js';
 import { decodeLines } from '@/formats/text-reading.js';
-import type {
-  ChecklistReadProblem,
-  ReadChecklistResult,
+import {
+  type ChecklistReadProblem,
+  type ReadChecklistResult,
+  ReadCode,
 } from '@/read-problems.js';
 import {
   type ChecklistFile,
   type ChecklistMetadata,
   checklistFormatVersion,
 } from '@/schemas/checklist-file.js';
-import type { ChecklistFormat } from '@/schemas/checklist-format.js';
-import type { ChecklistGroup } from '@/schemas/checklist-group.js';
-import { type ChecklistItem, maxIndent } from '@/schemas/checklist-item.js';
+import {
+  type ChecklistFormat,
+  Destination,
+  Format,
+} from '@/schemas/checklist-format.js';
+import { Category, type ChecklistGroup } from '@/schemas/checklist-group.js';
+import {
+  type ChecklistItem,
+  ItemType,
+  maxIndent,
+} from '@/schemas/checklist-item.js';
 import type { Checklist } from '@/schemas/checklist.js';
 import type { ReadOptions } from '@/schemas/format-options.js';
 
@@ -35,21 +45,21 @@ const headerFields = [
 
 /** Garmin avionics. `~` is left out of the characters: it parts a challenge from its response. */
 export const garminAceFormat: ChecklistFormat = {
-  id: 'garminAce',
-  destination: 'aircraft',
+  id: Format.GarminAce,
+  destination: Destination.Aircraft,
   extension: '.ace',
   fileName: 'chklist.ace',
   metadataFields: headerFields,
   carriesGroups: true,
   carriesEmptyChecklists: false,
   itemTypes: [
-    'challenge',
-    'title',
-    'text',
-    'note',
-    'caution',
-    'warning',
-    'blank',
+    ItemType.Challenge,
+    ItemType.Title,
+    ItemType.Text,
+    ItemType.Note,
+    ItemType.Caution,
+    ItemType.Warning,
+    ItemType.Blank,
   ],
   carriesIndent: true,
   carriesCentering: true,
@@ -69,27 +79,30 @@ const START_LENGTH =
 const END = new TextEncoder().encode('\r\nEND\r\n');
 
 /** The longest run of characters with no space that each display shows. */
-const runLimits: readonly (readonly [LongRunDisplay, number])[] = [
-  ['g1000', 40],
-  ['g3000', 18],
+const runLimits: readonly (readonly [Display, number])[] = [
+  [Display.G1000, 40],
+  [Display.G3000, 18],
 ];
 
-type TextItem = Exclude<ChecklistItem, { type: 'blank' | 'challenge' }>;
+type TextItem = Exclude<
+  ChecklistItem,
+  { type: ItemType.Blank | ItemType.Challenge }
+>;
 
 const textItemMarks = {
-  text: 'p',
-  note: 'n',
-  title: 't',
-  warning: 'w',
-  caution: 'a',
+  [ItemType.Text]: 'p',
+  [ItemType.Note]: 'n',
+  [ItemType.Title]: 't',
+  [ItemType.Warning]: 'w',
+  [ItemType.Caution]: 'a',
 } as const satisfies Record<TextItem['type'], string>;
 
 const textItemTypes = new Map<string, TextItem['type']>([
-  ['p', 'text'],
-  ['n', 'note'],
-  ['t', 'title'],
-  ['w', 'warning'],
-  ['a', 'caution'],
+  ['p', ItemType.Text],
+  ['n', ItemType.Note],
+  ['t', ItemType.Title],
+  ['w', ItemType.Warning],
+  ['a', ItemType.Caution],
 ]);
 
 const GROUP = /^<0(.*)$/u;
@@ -120,24 +133,26 @@ export function renderGarminAceFile(file: ChecklistFile): RenderedFile {
   file.groups.forEach((group, groupIndex) => {
     const shown: number[] = [];
     group.checklists.forEach(({ items }, checklistIndex) => {
-      if (items.some(({ type }) => type !== 'blank')) {
+      if (items.some(({ type }) => type !== ItemType.Blank)) {
         shown.push(checklistIndex);
       } else {
         losses.push({
-          code: 'emptyChecklistLeftOut',
+          code: LossCode.EmptyChecklistLeftOut,
           groupIndex,
           checklistIndex,
         });
       }
     });
     if (shown.length === 0) {
-      losses.push({ code: 'emptyGroupLeftOut', groupIndex });
+      losses.push({ code: LossCode.EmptyGroupLeftOut, groupIndex });
       return;
     }
 
-    if ((findCategoryInTitle(group.title) ?? 'normal') !== group.category) {
+    if (
+      (findCategoryInTitle(group.title) ?? Category.Normal) !== group.category
+    ) {
       losses.push({
-        code: 'categoryLeftOut',
+        code: LossCode.CategoryLeftOut,
         groupIndex,
         category: group.category,
         checklistIndexes: shown,
@@ -151,8 +166,8 @@ export function renderGarminAceFile(file: ChecklistFile): RenderedFile {
       const location = { groupIndex, checklistIndex };
       lines.push(`(0${fit([title], location).join('')}`);
       items.forEach((item, itemIndex) => {
-        if (item.type === 'challenge' && item.memory) {
-          losses.push({ code: 'memoryLeftOut', ...location, itemIndex });
+        if (item.type === ItemType.Challenge && item.memory) {
+          losses.push({ code: LossCode.MemoryLeftOut, ...location, itemIndex });
         }
         lines.push(
           formatItem(item, (parts) => fit(parts, { ...location, itemIndex })),
@@ -176,11 +191,11 @@ function formatItem(
   item: ChecklistItem,
   fit: (parts: readonly string[]) => string[],
 ): string {
-  if (item.type === 'blank') {
+  if (item.type === ItemType.Blank) {
     return '';
   }
   const layout = item.centered ? 'c' : String(item.indent ?? 0);
-  if (item.type !== 'challenge') {
+  if (item.type !== ItemType.Challenge) {
     return `${textItemMarks[item.type]}${layout}${fit([item.text]).join('')}`;
   }
   return item.response === undefined
@@ -200,7 +215,7 @@ function findLongRun(
     .filter(([, limit]) => length > limit)
     .map(([display]) => display);
   return displays.length > 0
-    ? [{ code: 'longRun', ...location, length, displays }]
+    ? [{ code: LossCode.LongRun, ...location, length, displays }]
     : [];
 }
 
@@ -242,16 +257,24 @@ export function readGarminAce(
   });
 
   if (bytes.length < START_LENGTH || !hasGarminAceSignature(bytes)) {
-    problems.push({ code: 'wrongSignature', severity: 'error', line: 1 });
+    problems.push({
+      code: ReadCode.WrongSignature,
+      severity: Severity.Error,
+      line: 1,
+    });
     return buildResult();
   }
   if (!hasBytesAt(bytes, REVISION, MAGIC.length)) {
-    problems.push({ code: 'unknownRevision', severity: 'warning', line: 1 });
+    problems.push({
+      code: ReadCode.UnknownRevision,
+      severity: Severity.Warning,
+      line: 1,
+    });
   }
   if (!hasBytesAt(bytes, FIRST_CHECKLIST, MAGIC.length + REVISION.length)) {
     problems.push({
-      code: 'defaultChecklistLeftOut',
-      severity: 'warning',
+      code: ReadCode.DefaultChecklistLeftOut,
+      severity: Severity.Warning,
       line: 1,
     });
   }
@@ -266,11 +289,15 @@ export function readGarminAce(
   let checklist: Checklist | undefined;
   const startGroup = (title: string, line: number): ChecklistGroup => {
     if (title === '') {
-      problems.push({ code: 'missingGroupTitle', severity: 'warning', line });
+      problems.push({
+        code: ReadCode.MissingGroupTitle,
+        severity: Severity.Warning,
+        line,
+      });
     }
     const started: ChecklistGroup = {
       title: title || groupTitles.normal,
-      category: findCategoryInTitle(title) ?? 'normal',
+      category: findCategoryInTitle(title) ?? Category.Normal,
       checklists: [],
     };
     groups.push(started);
@@ -288,7 +315,7 @@ export function readGarminAce(
       continue;
     }
     if (text === '') {
-      checklist?.items.push({ type: 'blank' });
+      checklist?.items.push({ type: ItemType.Blank });
       continue;
     }
     if (text === ')') {
@@ -314,28 +341,44 @@ export function readGarminAce(
       if (checklist) {
         group.checklists.push(checklist);
       } else {
-        problems.push({ code: 'missingText', severity: 'error', line });
+        problems.push({
+          code: ReadCode.MissingText,
+          severity: Severity.Error,
+          line,
+        });
       }
       continue;
     }
 
     const item = readItem(raw, line, problems);
     if (!item) {
-      problems.push({ code: 'unreadableLine', severity: 'error', line });
+      problems.push({
+        code: ReadCode.UnreadableLine,
+        severity: Severity.Error,
+        line,
+      });
     } else if (checklist) {
       checklist.items.push(item);
     } else {
-      problems.push({ code: 'lineOutsideChecklist', severity: 'error', line });
+      problems.push({
+        code: ReadCode.LineOutsideChecklist,
+        severity: Severity.Error,
+        line,
+      });
     }
   }
 
   const lastLine = lines.length + 1;
   if (end === undefined) {
-    problems.push({ code: 'missingEnd', severity: 'error', line: lastLine });
+    problems.push({
+      code: ReadCode.MissingEnd,
+      severity: Severity.Error,
+      line: lastLine,
+    });
   } else if (!hasValidChecksum(bytes, end + END.length)) {
     problems.push({
-      code: 'checksumMismatch',
-      severity: 'error',
+      code: ReadCode.ChecksumMismatch,
+      severity: Severity.Error,
       line: lastLine + 2,
     });
   }
@@ -386,7 +429,11 @@ function readItem(
   }
   const level = Number(layoutMark);
   if (level > maxIndent) {
-    problems.push({ code: 'indentTooDeep', severity: 'warning', line });
+    problems.push({
+      code: ReadCode.IndentTooDeep,
+      severity: Severity.Warning,
+      line,
+    });
   }
   const layout = Number.isNaN(level)
     ? { centered: true as const }
@@ -398,17 +445,21 @@ function readItem(
   const text = (separator < 0 ? whole : whole.slice(0, separator)).trim();
   const response = separator < 0 ? '' : whole.slice(separator + 1).trim();
   if (text === '') {
-    problems.push({ code: 'missingText', severity: 'warning', line });
+    problems.push({
+      code: ReadCode.MissingText,
+      severity: Severity.Warning,
+      line,
+    });
     return response === ''
-      ? { type: 'blank' }
-      : { type: 'challenge', challenge: response, ...layout };
+      ? { type: ItemType.Blank }
+      : { type: ItemType.Challenge, challenge: response, ...layout };
   }
   const type = textItemTypes.get(mark);
   if (type) {
     return { type, text, ...layout };
   }
   return {
-    type: 'challenge',
+    type: ItemType.Challenge,
     challenge: text,
     ...(response !== '' && { response }),
     ...layout,

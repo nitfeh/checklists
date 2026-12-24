@@ -1,7 +1,8 @@
-import type {
-  ExportLoss,
-  MetadataLeftOutLoss,
-  TextLocation,
+import {
+  type ExportLoss,
+  LossCode,
+  type MetadataLeftOutLoss,
+  type TextLocation,
 } from '@/export-losses.js';
 import {
   type ChecklistFile,
@@ -24,7 +25,7 @@ export function findMetadataLosses(
       (field) =>
         metadata[field] !== undefined && !metadataFields.includes(field),
     )
-    .map((field) => ({ code: 'metadataLeftOut', field }));
+    .map((field) => ({ code: LossCode.MetadataLeftOut, field }));
 }
 
 /** Replaces the characters that a format does not show in the parts of one text, and reports them together. */
@@ -49,10 +50,18 @@ export function fitCharacters(
   const replacements = fitted.flatMap((part) => part.replacements);
   const lost = fitted.flatMap((part) => part.lost);
   if (replacements.length > 0) {
-    losses.push({ code: 'characterReplaced', ...location, replacements });
+    losses.push({
+      code: LossCode.CharacterReplaced,
+      ...location,
+      replacements,
+    });
   }
   if (lost.length > 0) {
-    losses.push({ code: 'characterLost', ...location, characters: lost });
+    losses.push({
+      code: LossCode.CharacterLost,
+      ...location,
+      characters: lost,
+    });
   }
   return fitted.map(({ text }) => text);
 }

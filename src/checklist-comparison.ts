@@ -6,28 +6,37 @@ import type { ChecklistItem } from '@/schemas/checklist-item.js';
 import type { Checklist } from '@/schemas/checklist.js';
 import { foldText } from '@/text-folding.js';
 
+/** What became of an item, a checklist or a group between two versions. */
+export enum ChangeKind {
+  Kept = 'kept',
+  Added = 'added',
+  Removed = 'removed',
+  Changed = 'changed',
+  Matched = 'matched',
+}
+
 /** An item found alike on both sides. */
 export interface KeptItem {
-  kind: 'kept';
+  kind: ChangeKind.Kept;
   beforeIndex: number;
   afterIndex: number;
 }
 
 /** An item only the second side has. */
 export interface AddedItem {
-  kind: 'added';
+  kind: ChangeKind.Added;
   afterIndex: number;
 }
 
 /** An item only the first side has. */
 export interface RemovedItem {
-  kind: 'removed';
+  kind: ChangeKind.Removed;
   beforeIndex: number;
 }
 
 /** An item of the first side that the second has in its place, of the same type, worded or laid out another way. */
 export interface ChangedItem {
-  kind: 'changed';
+  kind: ChangeKind.Changed;
   beforeIndex: number;
   afterIndex: number;
 }
@@ -91,7 +100,7 @@ export function compareItems(
       areItemsEqual(left, right)
     ) {
       closeRun();
-      changes.push({ kind: 'kept', beforeIndex, afterIndex });
+      changes.push({ kind: ChangeKind.Kept, beforeIndex, afterIndex });
       beforeIndex += 1;
       afterIndex += 1;
     } else if (
@@ -126,13 +135,13 @@ export function compareChecklists(
 export function hasChecklistChanges(comparison: ChecklistComparison): boolean {
   return (
     comparison.titleChanged ||
-    comparison.items.some(({ kind }) => kind !== 'kept')
+    comparison.items.some(({ kind }) => kind !== ChangeKind.Kept)
   );
 }
 
 /** A checklist found on both sides by its title, whatever its case. */
 export interface MatchedChecklist {
-  kind: 'matched';
+  kind: ChangeKind.Matched;
   beforeIndex: number;
   afterIndex: number;
   comparison: ChecklistComparison;
@@ -140,13 +149,13 @@ export interface MatchedChecklist {
 
 /** A checklist only the second side has. */
 export interface AddedChecklist {
-  kind: 'added';
+  kind: ChangeKind.Added;
   afterIndex: number;
 }
 
 /** A checklist only the first side has. */
 export interface RemovedChecklist {
-  kind: 'removed';
+  kind: ChangeKind.Removed;
   beforeIndex: number;
 }
 
@@ -155,7 +164,7 @@ export type ChecklistChange =
 
 /** A group found on both sides by its title, whatever its case, with its checklists matched the same way. */
 export interface MatchedGroup {
-  kind: 'matched';
+  kind: ChangeKind.Matched;
   beforeIndex: number;
   afterIndex: number;
   titleChanged: boolean;
@@ -165,13 +174,13 @@ export interface MatchedGroup {
 
 /** A group only the second side has. */
 export interface AddedGroup {
-  kind: 'added';
+  kind: ChangeKind.Added;
   afterIndex: number;
 }
 
 /** A group only the first side has. */
 export interface RemovedGroup {
-  kind: 'removed';
+  kind: ChangeKind.Removed;
   beforeIndex: number;
 }
 
@@ -206,7 +215,7 @@ export function compareChecklistFiles(
     ),
     groups: matchByTitle(before.groups, after.groups).map(
       (match): GroupChange => {
-        if (match.kind !== 'matched') {
+        if (match.kind !== ChangeKind.Matched) {
           return match;
         }
         const left = before.groups[match.beforeIndex];
@@ -220,7 +229,7 @@ export function compareChecklistFiles(
           categoryChanged: left.category !== right.category,
           checklists: matchByTitle(left.checklists, right.checklists).map(
             (checklist): ChecklistChange => {
-              if (checklist.kind !== 'matched') {
+              if (checklist.kind !== ChangeKind.Matched) {
                 return checklist;
               }
               const was = left.checklists[checklist.beforeIndex];
@@ -238,7 +247,7 @@ export function compareChecklistFiles(
 }
 
 type TitleMatch =
-  | { kind: 'matched'; beforeIndex: number; afterIndex: number }
+  | { kind: ChangeKind.Matched; beforeIndex: number; afterIndex: number }
   | AddedChecklist
   | RemovedChecklist;
 
@@ -255,13 +264,16 @@ function matchByTitle(
   const matches: TitleMatch[] = after.map(({ title }, afterIndex) => {
     const beforeIndex = unmatched.get(foldText(title))?.shift();
     return beforeIndex === undefined
-      ? { kind: 'added', afterIndex }
-      : { kind: 'matched', beforeIndex, afterIndex };
+      ? { kind: ChangeKind.Added, afterIndex }
+      : { kind: ChangeKind.Matched, beforeIndex, afterIndex };
   });
   const removed = [...unmatched.values()]
     .flat()
     .sort((a, b) => a - b)
-    .map((beforeIndex): RemovedChecklist => ({ kind: 'removed', beforeIndex }));
+    .map((beforeIndex): RemovedChecklist => ({
+      kind: ChangeKind.Removed,
+      beforeIndex,
+    }));
   return [...matches, ...removed];
 }
 
@@ -304,20 +316,20 @@ function pairRun(
         position >= next && after[afterIndex]?.type === type,
     );
     if (found === -1) {
-      changes.push({ kind: 'removed', beforeIndex });
+      changes.push({ kind: ChangeKind.Removed, beforeIndex });
       continue;
     }
     for (const afterIndex of added.slice(next, found)) {
-      changes.push({ kind: 'added', afterIndex });
+      changes.push({ kind: ChangeKind.Added, afterIndex });
     }
     const afterIndex = added[found];
     if (afterIndex !== undefined) {
-      changes.push({ kind: 'changed', beforeIndex, afterIndex });
+      changes.push({ kind: ChangeKind.Changed, beforeIndex, afterIndex });
     }
     next = found + 1;
   }
   for (const afterIndex of added.slice(next)) {
-    changes.push({ kind: 'added', afterIndex });
+    changes.push({ kind: ChangeKind.Added, afterIndex });
   }
   return changes;
 }

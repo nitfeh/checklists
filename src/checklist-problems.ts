@@ -1,44 +1,57 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
-import type { ChecklistCategory } from '@/schemas/checklist-group.js';
+import type { Category } from '@/schemas/checklist-group.js';
 import { foldText } from '@/text-folding.js';
 
-/** An `error` leaves nothing to write; a `warning` is something a target may reject or a reader may trip on. */
-export type ChecklistProblemSeverity = 'error' | 'warning';
+/** How serious a problem is. An `error` leaves nothing to write; a `warning` is something a target may reject or a reader may trip on. */
+export enum Severity {
+  Error = 'error',
+  Warning = 'warning',
+}
+
+/** What a `ChecklistProblem` reports. */
+export enum ProblemCode {
+  EmptyFile = 'emptyFile',
+  EmptyGroup = 'emptyGroup',
+  EmptyChecklist = 'emptyChecklist',
+  DuplicateGroupTitle = 'duplicateGroupTitle',
+  DuplicateChecklistTitle = 'duplicateChecklistTitle',
+  CategoryDiffersFromTitle = 'categoryDiffersFromTitle',
+}
 
 /** A file with no groups. */
 export interface EmptyFileProblem {
-  code: 'emptyFile';
-  severity: ChecklistProblemSeverity;
+  code: ProblemCode.EmptyFile;
+  severity: Severity;
 }
 
 /** A group with no checklists. */
 export interface EmptyGroupProblem {
-  code: 'emptyGroup';
-  severity: ChecklistProblemSeverity;
+  code: ProblemCode.EmptyGroup;
+  severity: Severity;
   groupIndex: number;
 }
 
 /** A checklist with no items. */
 export interface EmptyChecklistProblem {
-  code: 'emptyChecklist';
-  severity: ChecklistProblemSeverity;
+  code: ProblemCode.EmptyChecklist;
+  severity: Severity;
   groupIndex: number;
   checklistIndex: number;
 }
 
 /** Groups that share a title, whatever its case. */
 export interface DuplicateGroupTitleProblem {
-  code: 'duplicateGroupTitle';
-  severity: ChecklistProblemSeverity;
+  code: ProblemCode.DuplicateGroupTitle;
+  severity: Severity;
   title: string;
   groupIndexes: number[];
 }
 
 /** Checklists of one group that share a title, whatever its case. */
 export interface DuplicateChecklistTitleProblem {
-  code: 'duplicateChecklistTitle';
-  severity: ChecklistProblemSeverity;
+  code: ProblemCode.DuplicateChecklistTitle;
+  severity: Severity;
   groupIndex: number;
   title: string;
   checklistIndexes: number[];
@@ -46,11 +59,11 @@ export interface DuplicateChecklistTitleProblem {
 
 /** A group whose title names one category while the group has another. */
 export interface CategoryDiffersFromTitleProblem {
-  code: 'categoryDiffersFromTitle';
-  severity: ChecklistProblemSeverity;
+  code: ProblemCode.CategoryDiffersFromTitle;
+  severity: Severity;
   groupIndex: number;
-  category: ChecklistCategory;
-  titleCategory: ChecklistCategory;
+  category: Category;
+  titleCategory: Category;
 }
 
 /** A problem with a checklist file. */
@@ -66,13 +79,13 @@ export type ChecklistProblem =
 export function findChecklistProblems(file: ChecklistFile): ChecklistProblem[] {
   const problems: ChecklistProblem[] = [];
   if (file.groups.length === 0) {
-    problems.push({ code: 'emptyFile', severity: 'error' });
+    problems.push({ code: ProblemCode.EmptyFile, severity: Severity.Error });
   }
 
   for (const { title, indexes } of findSharedTitles(file.groups)) {
     problems.push({
-      code: 'duplicateGroupTitle',
-      severity: 'warning',
+      code: ProblemCode.DuplicateGroupTitle,
+      severity: Severity.Warning,
       title,
       groupIndexes: indexes,
     });
@@ -82,20 +95,24 @@ export function findChecklistProblems(file: ChecklistFile): ChecklistProblem[] {
     const titleCategory = findCategoryInTitle(group.title);
     if (titleCategory !== undefined && titleCategory !== group.category) {
       problems.push({
-        code: 'categoryDiffersFromTitle',
-        severity: 'warning',
+        code: ProblemCode.CategoryDiffersFromTitle,
+        severity: Severity.Warning,
         groupIndex,
         category: group.category,
         titleCategory,
       });
     }
     if (group.checklists.length === 0) {
-      problems.push({ code: 'emptyGroup', severity: 'warning', groupIndex });
+      problems.push({
+        code: ProblemCode.EmptyGroup,
+        severity: Severity.Warning,
+        groupIndex,
+      });
     }
     for (const { title, indexes } of findSharedTitles(group.checklists)) {
       problems.push({
-        code: 'duplicateChecklistTitle',
-        severity: 'warning',
+        code: ProblemCode.DuplicateChecklistTitle,
+        severity: Severity.Warning,
         groupIndex,
         title,
         checklistIndexes: indexes,
@@ -104,8 +121,8 @@ export function findChecklistProblems(file: ChecklistFile): ChecklistProblem[] {
     group.checklists.forEach((checklist, checklistIndex) => {
       if (checklist.items.length === 0) {
         problems.push({
-          code: 'emptyChecklist',
-          severity: 'warning',
+          code: ProblemCode.EmptyChecklist,
+          severity: Severity.Warning,
           groupIndex,
           checklistIndex,
         });
@@ -118,9 +135,9 @@ export function findChecklistProblems(file: ChecklistFile): ChecklistProblem[] {
 
 /** Whether any of the problems is an error. */
 export function hasChecklistErrors(
-  problems: readonly { severity: ChecklistProblemSeverity }[],
+  problems: readonly { severity: Severity }[],
 ): boolean {
-  return problems.some(({ severity }) => severity === 'error');
+  return problems.some(({ severity }) => severity === Severity.Error);
 }
 
 interface SharedTitle {

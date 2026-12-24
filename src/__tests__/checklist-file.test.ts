@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  Category,
   type ChecklistFile,
+  ItemType,
+  ParseStatus,
   nclExtension,
   parseChecklistFile,
   writeNclFile,
@@ -13,12 +16,16 @@ const file: ChecklistFile = {
   groups: [
     {
       title: 'Normal',
-      category: 'normal',
+      category: Category.Normal,
       checklists: [
         {
           title: 'Before takeoff',
           items: [
-            { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
+            {
+              type: ItemType.Challenge,
+              challenge: 'Mixture',
+              response: 'RICH',
+            },
           ],
         },
       ],
@@ -29,7 +36,7 @@ const file: ChecklistFile = {
 describe('parseChecklistFile', () => {
   it('parses a valid file', () => {
     expect(parseChecklistFile(file)).toEqual({
-      status: 'parsed',
+      status: ParseStatus.Parsed,
       file,
       hasErrors: false,
     });
@@ -38,7 +45,7 @@ describe('parseChecklistFile', () => {
   it('parses what JSON.parse returns', () => {
     const input: unknown = JSON.parse(JSON.stringify(file));
     expect(parseChecklistFile(input)).toEqual({
-      status: 'parsed',
+      status: ParseStatus.Parsed,
       file,
       hasErrors: false,
     });
@@ -46,21 +53,23 @@ describe('parseChecklistFile', () => {
 
   it('marks a parsed file with no groups as having errors', () => {
     const result = parseChecklistFile({ ...file, groups: [] });
-    expect(result.status).toBe('parsed');
-    expect(result.status === 'parsed' && result.hasErrors).toBe(true);
+    expect(result.status).toBe(ParseStatus.Parsed);
+    expect(result.status === ParseStatus.Parsed && result.hasErrors).toBe(true);
   });
 
   it('leaves a file with only warnings without errors', () => {
     const result = parseChecklistFile({
       ...file,
-      groups: [{ title: 'Normal', category: 'normal', checklists: [] }],
+      groups: [{ title: 'Normal', category: Category.Normal, checklists: [] }],
     });
-    expect(result.status === 'parsed' && result.hasErrors).toBe(false);
+    expect(result.status === ParseStatus.Parsed && result.hasErrors).toBe(
+      false,
+    );
   });
 
   it('reports a newer format version before anything else', () => {
     expect(parseChecklistFile({ formatVersion: 2, nothing: 'else' })).toEqual({
-      status: 'unsupportedFormatVersion',
+      status: ParseStatus.UnsupportedFormatVersion,
       formatVersion: 2,
     });
   });
@@ -68,22 +77,22 @@ describe('parseChecklistFile', () => {
   it('rejects a format version that is not a newer integer', () => {
     for (const formatVersion of [0, 1.5, 2.5, '2', null]) {
       expect(parseChecklistFile({ ...file, formatVersion }).status).toBe(
-        'invalid',
+        ParseStatus.Invalid,
       );
     }
   });
 
   it('rejects a file the schema rejects, with the error', () => {
     const result = parseChecklistFile({ ...file, groups: 'none' });
-    expect(result.status).toBe('invalid');
-    expect(result.status === 'invalid' && result.error.issues[0]?.path).toEqual(
-      ['groups'],
-    );
+    expect(result.status).toBe(ParseStatus.Invalid);
+    expect(
+      result.status === ParseStatus.Invalid && result.error.issues[0]?.path,
+    ).toEqual(['groups']);
   });
 
   it('never throws on input that is not an object', () => {
     for (const input of [undefined, null, 1, 'text', [], true]) {
-      expect(parseChecklistFile(input).status).toBe('invalid');
+      expect(parseChecklistFile(input).status).toBe(ParseStatus.Invalid);
     }
   });
 });
@@ -101,7 +110,7 @@ describe('writeNclFile', () => {
     const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     expect(text).not.toContain('\n');
     expect(parseChecklistFile(JSON.parse(text))).toEqual({
-      status: 'parsed',
+      status: ParseStatus.Parsed,
       file: shared,
       hasErrors: false,
     });

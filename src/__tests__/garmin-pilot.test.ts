@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  type ChecklistCategory,
+  Category,
   type ChecklistFile,
   type ChecklistGroup,
   type ChecklistItem,
   type ChecklistMetadata,
+  Format,
+  ItemType,
+  LossCode,
+  ReadCode,
   type ReadOptions,
+  Section,
+  Severity,
   type WriteOptions,
+  WriteStatus,
   checklistFileSchema,
   findExportLosses,
   parseChecklistText,
@@ -73,7 +80,7 @@ function buildId(count: number): string {
   return `${byte.repeat(4)}-${byte.repeat(2)}-4${digit}${byte}-8${digit}${byte}-${byte.repeat(6)}`;
 }
 
-const check: ChecklistItem = { type: 'challenge', challenge: 'A' };
+const check: ChecklistItem = { type: ItemType.Challenge, challenge: 'A' };
 
 function buildFile(
   groups: ChecklistGroup[],
@@ -84,7 +91,7 @@ function buildFile(
 
 function buildGroup(
   title: string,
-  category: ChecklistCategory = 'normal',
+  category: Category = Category.Normal,
   items: ChecklistItem[] = [check],
 ): ChecklistGroup {
   return { title, category, checklists: [{ title: 'List', items }] };
@@ -105,11 +112,11 @@ interface Content {
 }
 
 async function write(file: ChecklistFile) {
-  const result = await writeChecklistFile(file, 'garminPilot', countIds());
-  if (result.status !== 'written') {
+  const result = await writeChecklistFile(file, Format.GarminPilot, countIds());
+  if (result.status !== WriteStatus.Written) {
     throw new Error(result.status);
   }
-  expect(result.losses).toEqual(findExportLosses(file, 'garminPilot'));
+  expect(result.losses).toEqual(findExportLosses(file, Format.GarminPilot));
   const entry = findTarEntry(
     await decompressGzip(result.bytes),
     'content.json',
@@ -121,7 +128,7 @@ async function write(file: ChecklistFile) {
 /** What the items of one checklist are written as, and what is lost. */
 async function writeItems(items: ChecklistItem[]) {
   const { object, losses } = await write(
-    buildFile([buildGroup('Other', 'normal', items)]),
+    buildFile([buildGroup('Other', Category.Normal, items)]),
   );
   return {
     written: object?.checklistItems.map(({ itemType, title, action }) => [
@@ -270,24 +277,29 @@ describe('writing garminPilot', () => {
     expect(fileName).toBe('checklists.gplt');
     const normal = { groupIndex: 0, checklistIndex: 0 };
     expect(losses).toEqual([
-      { code: 'missingName', field: 'makeAndModel' },
-      { code: 'metadataLeftOut', field: 'registration' },
-      { code: 'groupTitleReplaced', groupIndex: 0, section: 'other' },
-      { code: 'indentLeftOut', ...normal, itemIndex: 2, indent: 1 },
-      { code: 'blankLeftOut', ...normal, itemIndex: 3 },
+      { code: LossCode.MissingName, field: 'makeAndModel' },
+      { code: LossCode.MetadataLeftOut, field: 'registration' },
       {
-        code: 'itemTypeSpelledOut',
+        code: LossCode.GroupTitleReplaced,
+        groupIndex: 0,
+        section: Section.Other,
+      },
+      { code: LossCode.IndentLeftOut, ...normal, itemIndex: 2, indent: 1 },
+      { code: LossCode.BlankLeftOut, ...normal, itemIndex: 3 },
+      {
+        code: LossCode.ItemTypeSpelledOut,
         groupIndex: 1,
         checklistIndex: 0,
         itemIndex: 0,
-        type: 'warning',
+        type: ItemType.Warning,
       },
     ]);
   });
 
   it('gives every part its own id when no random source is given', async () => {
-    const result = await writeChecklistFile(sample, 'garminPilot');
-    const bytes = result.status === 'written' ? result.bytes : undefined;
+    const result = await writeChecklistFile(sample, Format.GarminPilot);
+    const bytes =
+      result.status === WriteStatus.Written ? result.bytes : undefined;
     const entry =
       bytes && findTarEntry(await decompressGzip(bytes), 'content.json');
     const ids = new TextDecoder()
@@ -304,30 +316,30 @@ describe('writing garminPilot', () => {
   });
 
   it('puts a group in the section its title names', async () => {
-    const cases: [string, ChecklistCategory, number[], string | undefined][] = [
-      ['Preflight', 'normal', [0, 0], undefined],
-      ['Pre-flight', 'normal', [0, 0], undefined],
-      ['Preflight inspection', 'normal', [0, 0], 'preflight'],
-      ['Pré-flight checks', 'normal', [0, 0], 'preflight'],
-      ['Takeoff/Cruise', 'normal', [0, 1], undefined],
-      ['Before take-off', 'normal', [0, 1], 'takeoffCruise'],
-      ['Cruise', 'normal', [0, 1], 'takeoffCruise'],
-      ['Takeoff and cruise', 'normal', [0, 1], 'takeoffCruise'],
-      ['landing', 'normal', [0, 2], undefined],
-      ['Before landing', 'normal', [0, 2], 'landing'],
-      ['Other', 'normal', [0, 3], undefined],
-      ['Normal', 'normal', [0, 3], 'other'],
-      ['Takeoff and landing', 'normal', [0, 3], 'other'],
-      ['قبل الطيران', 'normal', [0, 0], 'preflight'],
-      ['قبل الإقلاع', 'normal', [0, 1], 'takeoffCruise'],
-      ['الطيران المستوي', 'normal', [0, 1], 'takeoffCruise'],
-      ['قبل الطيران المستقيم', 'normal', [0, 1], 'takeoffCruise'],
-      ['بعد الهبوط', 'normal', [0, 2], 'landing'],
-      ['الإقلاع والهبوط', 'normal', [0, 3], 'other'],
-      ['Abnormal', 'abnormal', [1, 4], undefined],
-      ['Landing gear', 'abnormal', [1, 4], 'abnormal'],
-      ['EMERGENCY', 'emergency', [2, 4], undefined],
-      ['Engine fires', 'emergency', [2, 4], 'emergency'],
+    const cases: [string, Category, number[], string | undefined][] = [
+      ['Preflight', Category.Normal, [0, 0], undefined],
+      ['Pre-flight', Category.Normal, [0, 0], undefined],
+      ['Preflight inspection', Category.Normal, [0, 0], Section.Preflight],
+      ['Pré-flight checks', Category.Normal, [0, 0], Section.Preflight],
+      ['Takeoff/Cruise', Category.Normal, [0, 1], undefined],
+      ['Before take-off', Category.Normal, [0, 1], Section.TakeoffCruise],
+      ['Cruise', Category.Normal, [0, 1], Section.TakeoffCruise],
+      ['Takeoff and cruise', Category.Normal, [0, 1], Section.TakeoffCruise],
+      ['landing', Category.Normal, [0, 2], undefined],
+      ['Before landing', Category.Normal, [0, 2], Section.Landing],
+      ['Other', Category.Normal, [0, 3], undefined],
+      ['Normal', Category.Normal, [0, 3], Section.Other],
+      ['Takeoff and landing', Category.Normal, [0, 3], Section.Other],
+      ['قبل الطيران', Category.Normal, [0, 0], Section.Preflight],
+      ['قبل الإقلاع', Category.Normal, [0, 1], Section.TakeoffCruise],
+      ['الطيران المستوي', Category.Normal, [0, 1], Section.TakeoffCruise],
+      ['قبل الطيران المستقيم', Category.Normal, [0, 1], Section.TakeoffCruise],
+      ['بعد الهبوط', Category.Normal, [0, 2], Section.Landing],
+      ['الإقلاع والهبوط', Category.Normal, [0, 3], Section.Other],
+      ['Abnormal', Category.Abnormal, [1, 4], undefined],
+      ['Landing gear', Category.Abnormal, [1, 4], Section.Abnormal],
+      ['EMERGENCY', Category.Emergency, [2, 4], undefined],
+      ['Engine fires', Category.Emergency, [2, 4], Section.Emergency],
     ];
     for (const [title, category, place, section] of cases) {
       const { object, losses } = await write(
@@ -336,7 +348,9 @@ describe('writing garminPilot', () => {
       const list = object?.checklists[0];
       expect([title, list?.type, list?.subtype]).toEqual([title, ...place]);
       expect(losses).toEqual(
-        section ? [{ code: 'groupTitleReplaced', groupIndex: 0, section }] : [],
+        section
+          ? [{ code: LossCode.GroupTitleReplaced, groupIndex: 0, section }]
+          : [],
       );
     }
   });
@@ -353,8 +367,8 @@ describe('writing garminPilot', () => {
 
   it('spells out a note that starts with an Arabic keyword', async () => {
     const { written } = await writeItems([
-      { type: 'note', text: 'تَحذير: حريق' },
-      { type: 'note', text: 'إنذار: حريق' },
+      { type: ItemType.Note, text: 'تَحذير: حريق' },
+      { type: ItemType.Note, text: 'إنذار: حريق' },
     ]);
     expect(written).toEqual([
       [11, '', 'NOTE: تَحذير: حريق'],
@@ -366,8 +380,8 @@ describe('writing garminPilot', () => {
     const { object } = await write(
       buildFile([
         buildGroup('Other'),
-        buildGroup('Abnormal', 'abnormal'),
-        buildGroup('Emergency', 'emergency'),
+        buildGroup('Abnormal', Category.Abnormal),
+        buildGroup('Emergency', Category.Emergency),
       ]),
     );
     expect(
@@ -378,17 +392,17 @@ describe('writing garminPilot', () => {
   it('writes each type of item', async () => {
     const location = { groupIndex: 0, checklistIndex: 0 };
     const { written, losses } = await writeItems([
-      { type: 'challenge', challenge: 'A', response: 'B' },
-      { type: 'challenge', challenge: 'A' },
-      { type: 'title', text: 'A' },
-      { type: 'note', text: 'A' },
-      { type: 'caution', text: 'A' },
-      { type: 'warning', text: 'A' },
-      { type: 'text', text: 'A' },
-      { type: 'blank' },
-      { type: 'note', text: 'A', indent: 2 },
-      { type: 'note', text: 'A', centered: true },
-      { type: 'note', text: 'Caution: A' },
+      { type: ItemType.Challenge, challenge: 'A', response: 'B' },
+      { type: ItemType.Challenge, challenge: 'A' },
+      { type: ItemType.Title, text: 'A' },
+      { type: ItemType.Note, text: 'A' },
+      { type: ItemType.Caution, text: 'A' },
+      { type: ItemType.Warning, text: 'A' },
+      { type: ItemType.Text, text: 'A' },
+      { type: ItemType.Blank },
+      { type: ItemType.Note, text: 'A', indent: 2 },
+      { type: ItemType.Note, text: 'A', centered: true },
+      { type: ItemType.Note, text: 'Caution: A' },
     ]);
     expect(written).toEqual([
       [0, 'A', 'B'],
@@ -404,28 +418,40 @@ describe('writing garminPilot', () => {
     ]);
     expect(losses).toEqual([
       {
-        code: 'itemTypeSpelledOut',
+        code: LossCode.ItemTypeSpelledOut,
         ...location,
         itemIndex: 4,
-        type: 'caution',
+        type: ItemType.Caution,
       },
       {
-        code: 'itemTypeSpelledOut',
+        code: LossCode.ItemTypeSpelledOut,
         ...location,
         itemIndex: 5,
-        type: 'warning',
+        type: ItemType.Warning,
       },
-      { code: 'itemTypeLeftOut', ...location, itemIndex: 6, type: 'text' },
-      { code: 'blankLeftOut', ...location, itemIndex: 7 },
-      { code: 'indentLeftOut', ...location, itemIndex: 8, indent: 2 },
-      { code: 'centeringLeftOut', ...location, itemIndex: 9 },
-      { code: 'itemTypeSpelledOut', ...location, itemIndex: 10, type: 'note' },
+      {
+        code: LossCode.ItemTypeLeftOut,
+        ...location,
+        itemIndex: 6,
+        type: ItemType.Text,
+      },
+      { code: LossCode.BlankLeftOut, ...location, itemIndex: 7 },
+      { code: LossCode.IndentLeftOut, ...location, itemIndex: 8, indent: 2 },
+      { code: LossCode.CenteringLeftOut, ...location, itemIndex: 9 },
+      {
+        code: LossCode.ItemTypeSpelledOut,
+        ...location,
+        itemIndex: 10,
+        type: ItemType.Note,
+      },
     ]);
   });
 
   it('writes any character as it is', async () => {
     const text = 'خليط ½ – “3,000” ~ | ✈️';
-    const { written, losses } = await writeItems([{ type: 'note', text }]);
+    const { written, losses } = await writeItems([
+      { type: ItemType.Note, text },
+    ]);
     expect(written).toEqual([[11, '', text]]);
     expect(losses).toEqual([]);
   });
@@ -437,22 +463,22 @@ describe('writing garminPilot', () => {
       [
         { name: 'Club', makeAndModel: 'Trainer' },
         'Club',
-        [{ code: 'metadataLeftOut', field: 'makeAndModel' }],
+        [{ code: LossCode.MetadataLeftOut, field: 'makeAndModel' }],
       ],
       [
         { makeAndModel: 'Trainer' },
         'Trainer',
-        [{ code: 'missingName', field: 'makeAndModel' }],
+        [{ code: LossCode.MissingName, field: 'makeAndModel' }],
       ],
       [
         { registration: 'N12345', copyright: 'Club' },
         'N12345',
         [
-          { code: 'missingName', field: 'registration' },
-          { code: 'metadataLeftOut', field: 'copyright' },
+          { code: LossCode.MissingName, field: 'registration' },
+          { code: LossCode.MetadataLeftOut, field: 'copyright' },
         ],
       ],
-      [{}, '', [{ code: 'missingName' }]],
+      [{}, '', [{ code: LossCode.MissingName }]],
     ];
     for (const [metadata, name, expected] of cases) {
       const { content, object, losses } = await write(
@@ -466,20 +492,24 @@ describe('writing garminPilot', () => {
   it('keeps an empty checklist, and leaves out an empty group', async () => {
     const { object, losses } = await write(
       buildFile([
-        { title: 'Landing', category: 'normal', checklists: [] },
-        buildGroup('Other', 'normal', []),
+        { title: 'Landing', category: Category.Normal, checklists: [] },
+        buildGroup('Other', Category.Normal, []),
       ]),
     );
     expect(object?.checklists.length).toBe(1);
     expect(object?.checklistItems).toEqual([]);
-    expect(losses).toEqual([{ code: 'emptyGroupLeftOut', groupIndex: 0 }]);
+    expect(losses).toEqual([
+      { code: LossCode.EmptyGroupLeftOut, groupIndex: 0 },
+    ]);
   });
 
   it('makes no file when there is no checklist', async () => {
-    expect(await writeChecklistFile(buildFile([]), 'garminPilot')).toEqual({
-      status: 'nothingToWrite',
-      losses: [],
-    });
+    expect(await writeChecklistFile(buildFile([]), Format.GarminPilot)).toEqual(
+      {
+        status: WriteStatus.NothingToWrite,
+        losses: [],
+      },
+    );
   });
 });
 
@@ -493,19 +523,23 @@ describe('readGarminPilotFile', () => {
         groups: [
           {
             title: 'Other',
-            category: 'normal',
+            category: Category.Normal,
             checklists: [
               {
                 title: 'Before takeoff',
                 items: [
-                  { type: 'challenge', challenge: 'Mixture', response: 'RICH' },
                   {
-                    type: 'challenge',
+                    type: ItemType.Challenge,
+                    challenge: 'Mixture',
+                    response: 'RICH',
+                  },
+                  {
+                    type: ItemType.Challenge,
                     challenge: 'Carburetor Heat',
                     response: 'COLD',
                   },
-                  { type: 'note', text: 'Check the placard.' },
-                  { type: 'challenge', challenge: 'Takeoff briefing' },
+                  { type: ItemType.Note, text: 'Check the placard.' },
+                  { type: ItemType.Challenge, challenge: 'Takeoff briefing' },
                 ],
               },
             ],
@@ -560,11 +594,11 @@ describe('readGarminPilotFile', () => {
         checklists.map((checklist) => checklist.title).join(''),
       ]),
     ).toEqual([
-      ['Landing', 'normal', 'AC'],
-      ['Emergency procedures', 'emergency', 'B'],
-      ['Abnormal procedures', 'abnormal', 'D'],
-      ['Preflight', 'normal', 'E'],
-      ['Takeoff/Cruise', 'normal', 'F'],
+      ['Landing', Category.Normal, 'AC'],
+      ['Emergency procedures', Category.Emergency, 'B'],
+      ['Abnormal procedures', Category.Abnormal, 'D'],
+      ['Preflight', Category.Normal, 'E'],
+      ['Takeoff/Cruise', Category.Normal, 'F'],
     ]);
     expect(problems).toEqual([]);
   });
@@ -576,17 +610,20 @@ describe('readGarminPilotFile', () => {
     }));
     const { items, problems } = await readItems(...live);
     expect(items).toEqual(
-      live.map(({ title }) => ({ type: 'challenge', challenge: title.trim() })),
+      live.map(({ title }) => ({
+        type: ItemType.Challenge,
+        challenge: title.trim(),
+      })),
     );
     expect(problems).toEqual(
-      live.map((_, index) => ['liveDataLeftOut', index]),
+      live.map((_, index) => [ReadCode.LiveDataLeftOut, index]),
     );
   });
 
   it('reads an item of an unknown type as a challenge', async () => {
     expect(await readItems({ itemType: 12, title: 'A', action: 'B' })).toEqual({
-      items: [{ type: 'challenge', challenge: 'A', response: 'B' }],
-      problems: [['unknownType', 0]],
+      items: [{ type: ItemType.Challenge, challenge: 'A', response: 'B' }],
+      problems: [[ReadCode.UnknownType, 0]],
     });
   });
 
@@ -600,15 +637,15 @@ describe('readGarminPilotFile', () => {
       ),
     ).toEqual({
       items: [
-        { type: 'title', text: 'Fuel' },
-        { type: 'note', text: 'One' },
-        { type: 'note', text: 'Two' },
-        { type: 'title', text: 'Fuel' },
-        { type: 'note', text: 'One' },
-        { type: 'title', text: 'Fuel' },
-        { type: 'note', text: 'One' },
+        { type: ItemType.Title, text: 'Fuel' },
+        { type: ItemType.Note, text: 'One' },
+        { type: ItemType.Note, text: 'Two' },
+        { type: ItemType.Title, text: 'Fuel' },
+        { type: ItemType.Note, text: 'One' },
+        { type: ItemType.Title, text: 'Fuel' },
+        { type: ItemType.Note, text: 'One' },
       ],
-      problems: [['multilineText', 0]],
+      problems: [[ReadCode.MultilineText, 0]],
     });
   });
 
@@ -619,42 +656,42 @@ describe('readGarminPilotFile', () => {
         'text' in item ? item.text : undefined,
       ]);
     expect(await readBody('A\nWARNING: Do not\nexceed\n\nB')).toEqual([
-      ['note', 'A'],
-      ['warning', 'Do not'],
-      ['warning', 'exceed'],
-      ['note', 'B'],
+      [ItemType.Note, 'A'],
+      [ItemType.Warning, 'Do not'],
+      [ItemType.Warning, 'exceed'],
+      [ItemType.Note, 'B'],
     ]);
     expect(await readBody('Caution: A\nB\nWarning: C\nNote: D\nE')).toEqual([
-      ['caution', 'A'],
-      ['caution', 'B'],
-      ['warning', 'C'],
-      ['note', 'D'],
-      ['note', 'E'],
+      [ItemType.Caution, 'A'],
+      [ItemType.Caution, 'B'],
+      [ItemType.Warning, 'C'],
+      [ItemType.Note, 'D'],
+      [ItemType.Note, 'E'],
     ]);
     expect(await readBody('WARNING:\nDo not\nexceed')).toEqual([
-      ['warning', 'Do not'],
-      ['warning', 'exceed'],
+      [ItemType.Warning, 'Do not'],
+      [ItemType.Warning, 'exceed'],
     ]);
     expect(await readBody('CAUTION:\nWARNING: A')).toEqual([
-      ['note', 'CAUTION:'],
-      ['warning', 'A'],
+      [ItemType.Note, 'CAUTION:'],
+      [ItemType.Warning, 'A'],
     ]);
-    expect(await readBody('WARNING:')).toEqual([['note', 'WARNING:']]);
+    expect(await readBody('WARNING:')).toEqual([[ItemType.Note, 'WARNING:']]);
     expect(await readBody('WARNING:\n\nDo not')).toEqual([
-      ['warning', 'Do not'],
+      [ItemType.Warning, 'Do not'],
     ]);
     expect(await readBody('WARNING: A\nCAUTION:\n\nNOTE:')).toEqual([
-      ['warning', 'A'],
-      ['warning', 'CAUTION:'],
-      ['note', 'NOTE:'],
+      [ItemType.Warning, 'A'],
+      [ItemType.Warning, 'CAUTION:'],
+      [ItemType.Note, 'NOTE:'],
     ]);
     expect(await readBody('تحذير: حريق\nاهبط\n\nبعد')).toEqual([
-      ['warning', 'حريق'],
-      ['warning', 'اهبط'],
-      ['note', 'بعد'],
+      [ItemType.Warning, 'حريق'],
+      [ItemType.Warning, 'اهبط'],
+      [ItemType.Note, 'بعد'],
     ]);
     expect(await readBody('تَنبيه:\nسطح ساخن')).toEqual([
-      ['caution', 'سطح ساخن'],
+      [ItemType.Caution, 'سطح ساخن'],
     ]);
   });
 
@@ -663,9 +700,13 @@ describe('readGarminPilotFile', () => {
       await readItems({ title: 'Fuel\nselector', action: 'BOTH\n' }),
     ).toEqual({
       items: [
-        { type: 'challenge', challenge: 'Fuel selector', response: 'BOTH' },
+        {
+          type: ItemType.Challenge,
+          challenge: 'Fuel selector',
+          response: 'BOTH',
+        },
       ],
-      problems: [['multilineText', 0]],
+      problems: [[ReadCode.MultilineText, 0]],
     });
   });
 
@@ -679,32 +720,36 @@ describe('readGarminPilotFile', () => {
       ),
     ).toEqual({
       items: [
-        { type: 'blank' },
-        { type: 'blank' },
-        { type: 'blank' },
-        { type: 'challenge', challenge: 'OFF' },
+        { type: ItemType.Blank },
+        { type: ItemType.Blank },
+        { type: ItemType.Blank },
+        { type: ItemType.Challenge, challenge: 'OFF' },
       ],
-      problems: [0, 1, 2, 3].map((index) => ['missingText', index]),
+      problems: [0, 1, 2, 3].map((index) => [ReadCode.MissingText, index]),
     });
   });
 
   it('reports what it does not know of a checklist', async () => {
     const location = { groupIndex: 0, checklistIndex: 0 };
     const cases: [object, string, string[]][] = [
-      [{ type: 7 }, 'normal', ['unknownType']],
-      [{ subtype: 7 }, 'normal', ['unknownType']],
-      [{ subtype: null }, 'normal', ['unknownType']],
+      [{ type: 7 }, Category.Normal, [ReadCode.UnknownType]],
+      [{ subtype: 7 }, Category.Normal, [ReadCode.UnknownType]],
+      [{ subtype: null }, Category.Normal, [ReadCode.UnknownType]],
       [
         { type: 2, subtype: 0, completionItem: 0 },
-        'emergency',
-        ['unknownType'],
+        Category.Emergency,
+        [ReadCode.UnknownType],
       ],
-      [{ type: 1, subtype: 4, completionItem: 0 }, 'abnormal', []],
-      [{ type: 1, subtype: 4 }, 'abnormal', ['completionLeftOut']],
-      [{ completionItem: 5 }, 'normal', ['completionLeftOut']],
-      [{ completionItem: 0 }, 'normal', ['completionLeftOut']],
-      [{ completionItem: null }, 'normal', []],
-      [{ name: 'One\nTwo' }, 'normal', ['multilineText']],
+      [{ type: 1, subtype: 4, completionItem: 0 }, Category.Abnormal, []],
+      [
+        { type: 1, subtype: 4 },
+        Category.Abnormal,
+        [ReadCode.CompletionLeftOut],
+      ],
+      [{ completionItem: 5 }, Category.Normal, [ReadCode.CompletionLeftOut]],
+      [{ completionItem: 0 }, Category.Normal, [ReadCode.CompletionLeftOut]],
+      [{ completionItem: null }, Category.Normal, []],
+      [{ name: 'One\nTwo' }, Category.Normal, [ReadCode.MultilineText]],
     ];
     for (const [checklist, category, codes] of cases) {
       const { file, problems, hasErrors } = await read(
@@ -712,7 +757,7 @@ describe('readGarminPilotFile', () => {
       );
       expect(file.groups[0]?.category).toBe(category);
       expect(problems).toEqual(
-        codes.map((code) => ({ code, severity: 'warning', location })),
+        codes.map((code) => ({ code, severity: Severity.Warning, location })),
       );
       expect(hasErrors).toBe(false);
     }
@@ -721,7 +766,7 @@ describe('readGarminPilotFile', () => {
   it('leaves out a checklist with no name', async () => {
     expect(await read(buildContent([{ title: 'A' }], { name: ' ' }))).toEqual({
       file: { ...empty, metadata: { name: 'Trainer' } },
-      problems: [{ code: 'missingText', severity: 'error' }],
+      problems: [{ code: ReadCode.MissingText, severity: Severity.Error }],
       hasErrors: true,
     });
   });
@@ -734,11 +779,11 @@ describe('readGarminPilotFile', () => {
       }),
     );
     expect(file.groups[0]?.checklists[0]?.items).toEqual([
-      { type: 'challenge', challenge: 'B' },
+      { type: ItemType.Challenge, challenge: 'B' },
     ]);
     expect(problems).toEqual([
-      { code: 'missingReference', severity: 'error', location },
-      { code: 'lineOutsideChecklist', severity: 'error' },
+      { code: ReadCode.MissingReference, severity: Severity.Error, location },
+      { code: ReadCode.LineOutsideChecklist, severity: Severity.Error },
     ]);
     expect(hasErrors).toBe(true);
 
@@ -748,8 +793,8 @@ describe('readGarminPilotFile', () => {
     );
     expect(other.file.groups).toEqual([]);
     expect(other.problems.map(({ code }) => code)).toEqual([
-      'missingReference',
-      'lineOutsideChecklist',
+      ReadCode.MissingReference,
+      ReadCode.LineOutsideChecklist,
     ]);
   });
 
@@ -778,7 +823,7 @@ describe('readGarminPilotFile', () => {
       { title: 'A', items: [] },
     ]);
     expect(problems).toEqual([
-      { code: 'otherBinderLeftOut', severity: 'error' },
+      { code: ReadCode.OtherBinderLeftOut, severity: Severity.Error },
     ]);
   });
 
@@ -797,7 +842,7 @@ describe('readGarminPilotFile', () => {
     );
     expect(file.groups.length).toBe(1);
     expect(problems).toEqual([
-      { code: 'unknownRevision', severity: 'warning' },
+      { code: ReadCode.UnknownRevision, severity: Severity.Warning },
     ]);
   });
 
@@ -805,12 +850,12 @@ describe('readGarminPilotFile', () => {
     const encode = (text: string) => new TextEncoder().encode(text);
     const fail = (code: string) => ({
       file: empty,
-      problems: [{ code, severity: 'error' }],
+      problems: [{ code, severity: Severity.Error }],
       hasErrors: true,
     });
     for (const bytes of [new Uint8Array(), encode('{}'), encode('\x1f')]) {
       expect(await readGarminPilotFile(bytes, options)).toEqual(
-        fail('wrongSignature'),
+        fail(ReadCode.WrongSignature),
       );
     }
     const files = [
@@ -830,7 +875,7 @@ describe('readGarminPilotFile', () => {
     ];
     for (const bytes of files) {
       expect(await readGarminPilotFile(bytes, options)).toEqual(
-        fail('unreadableContents'),
+        fail(ReadCode.UnreadableContents),
       );
     }
   });
@@ -889,10 +934,10 @@ describe('seeded garminPilot files', () => {
     Array.from({ length: 1 + random(4) }, () => pick(words)).join(' ');
 
   function buildItem(
-    types: readonly Exclude<ChecklistItem['type'], 'blank'>[],
+    types: readonly Exclude<ChecklistItem['type'], ItemType.Blank>[],
   ): ChecklistItem {
     const type = pick(types);
-    return type === 'challenge'
+    return type === ItemType.Challenge
       ? {
           type,
           challenge: buildLine(),
@@ -905,12 +950,12 @@ describe('seeded garminPilot files', () => {
     buildFile(
       (
         [
-          ['Preflight', 'normal'],
-          ['Takeoff/Cruise', 'normal'],
-          ['Landing', 'normal'],
-          ['Other', 'normal'],
-          ['Abnormal procedures', 'abnormal'],
-          ['Emergency procedures', 'emergency'],
+          ['Preflight', Category.Normal],
+          ['Takeoff/Cruise', Category.Normal],
+          ['Landing', Category.Normal],
+          ['Other', Category.Normal],
+          ['Abnormal procedures', Category.Abnormal],
+          ['Emergency procedures', Category.Emergency],
         ] as const
       )
         .filter(() => random(2) > 0)
@@ -928,14 +973,14 @@ describe('seeded garminPilot files', () => {
   it('come back equal, with no problem', async () => {
     for (let run = 0; run < 500; run += 1) {
       const file = buildSeededFile([
-        'challenge',
-        'title',
-        'note',
-        'caution',
-        'warning',
+        ItemType.Challenge,
+        ItemType.Title,
+        ItemType.Note,
+        ItemType.Caution,
+        ItemType.Warning,
       ]);
-      const result = await writeChecklistFile(file, 'garminPilot');
-      if (result.status === 'written') {
+      const result = await writeChecklistFile(file, Format.GarminPilot);
+      if (result.status === WriteStatus.Written) {
         expect(await readGarminPilotFile(result.bytes, options)).toEqual({
           file,
           problems: [],
@@ -948,10 +993,10 @@ describe('seeded garminPilot files', () => {
   it('are valid when read, with plain text too', async () => {
     for (let run = 0; run < 200; run += 1) {
       const result = await writeChecklistFile(
-        buildSeededFile(['challenge', 'text']),
-        'garminPilot',
+        buildSeededFile([ItemType.Challenge, ItemType.Text]),
+        Format.GarminPilot,
       );
-      if (result.status === 'written') {
+      if (result.status === WriteStatus.Written) {
         const { file, hasErrors } = await readGarminPilotFile(
           result.bytes,
           options,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  Category,
   type ChecklistFile,
   checklistFileSchema,
   fillChecklistIds,
@@ -12,7 +13,7 @@ const file: ChecklistFile = {
   groups: [
     {
       title: 'Normal',
-      category: 'normal',
+      category: Category.Normal,
       checklists: [
         { title: 'Before takeoff', items: [] },
         { title: 'Shutdown', items: [], id: 'shutdown', version: 3 },

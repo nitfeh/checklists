@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  Category,
   type ChecklistFile,
   type ChecklistItem,
+  ItemType,
+  ProblemCode,
+  Severity,
   findChecklistProblems,
   hasChecklistErrors,
 } from '@/checklists.js';
 
 const mixture: ChecklistItem = {
-  type: 'challenge',
+  type: ItemType.Challenge,
   challenge: 'Mixture',
   response: 'RICH',
 };
@@ -22,7 +26,7 @@ describe('findChecklistProblems', () => {
     const file = buildFile([
       {
         title: 'Normal',
-        category: 'normal',
+        category: Category.Normal,
         checklists: [{ title: 'Before takeoff', items: [mixture] }],
       },
     ]);
@@ -31,17 +35,19 @@ describe('findChecklistProblems', () => {
 
   it('finds a file with no groups, an error', () => {
     const problems = findChecklistProblems(buildFile([]));
-    expect(problems).toEqual([{ code: 'emptyFile', severity: 'error' }]);
+    expect(problems).toEqual([
+      { code: ProblemCode.EmptyFile, severity: Severity.Error },
+    ]);
     expect(hasChecklistErrors(problems)).toBe(true);
   });
 
   it('finds a group with no checklists and a checklist with no items, as warnings', () => {
     const problems = findChecklistProblems(
       buildFile([
-        { title: 'Normal', category: 'normal', checklists: [] },
+        { title: 'Normal', category: Category.Normal, checklists: [] },
         {
           title: 'Emergency',
-          category: 'emergency',
+          category: Category.Emergency,
           checklists: [
             { title: 'Electrical fire', items: [mixture] },
             { title: 'Engine fire', items: [] },
@@ -50,10 +56,14 @@ describe('findChecklistProblems', () => {
       ]),
     );
     expect(problems).toEqual([
-      { code: 'emptyGroup', severity: 'warning', groupIndex: 0 },
       {
-        code: 'emptyChecklist',
-        severity: 'warning',
+        code: ProblemCode.EmptyGroup,
+        severity: Severity.Warning,
+        groupIndex: 0,
+      },
+      {
+        code: ProblemCode.EmptyChecklist,
+        severity: Severity.Warning,
         groupIndex: 1,
         checklistIndex: 1,
       },
@@ -63,7 +73,7 @@ describe('findChecklistProblems', () => {
 
   it('finds groups that share a title, whatever its case', () => {
     const group = {
-      category: 'normal' as const,
+      category: Category.Normal,
       checklists: [{ title: 'Before takeoff', items: [mixture] }],
     };
     const problems = findChecklistProblems(
@@ -75,8 +85,8 @@ describe('findChecklistProblems', () => {
     );
     expect(problems).toEqual([
       {
-        code: 'duplicateGroupTitle',
-        severity: 'warning',
+        code: ProblemCode.DuplicateGroupTitle,
+        severity: Severity.Warning,
         title: 'Ground',
         groupIndexes: [0, 2],
       },
@@ -89,16 +99,16 @@ describe('findChecklistProblems', () => {
       buildFile([
         {
           title: 'Day',
-          category: 'normal',
+          category: Category.Normal,
           checklists: [cruise, { title: 'Descent', items: [mixture] }, cruise],
         },
-        { title: 'Night', category: 'normal', checklists: [cruise] },
+        { title: 'Night', category: Category.Normal, checklists: [cruise] },
       ]),
     );
     expect(problems).toEqual([
       {
-        code: 'duplicateChecklistTitle',
-        severity: 'warning',
+        code: ProblemCode.DuplicateChecklistTitle,
+        severity: Severity.Warning,
         groupIndex: 0,
         title: 'Cruise',
         checklistIndexes: [0, 2],
@@ -111,7 +121,7 @@ describe('findChecklistProblems', () => {
       buildFile([
         {
           title: 'Normal',
-          category: 'normal',
+          category: Category.Normal,
           checklists: [
             { title: 'إغلاق المحرك ٢', items: [mixture] },
             { title: 'اغـلاق المحرّك 2', items: [mixture] },
@@ -121,8 +131,8 @@ describe('findChecklistProblems', () => {
     );
     expect(problems).toEqual([
       {
-        code: 'duplicateChecklistTitle',
-        severity: 'warning',
+        code: ProblemCode.DuplicateChecklistTitle,
+        severity: Severity.Warning,
         groupIndex: 0,
         title: 'إغلاق المحرك ٢',
         checklistIndexes: [0, 1],
@@ -134,17 +144,17 @@ describe('findChecklistProblems', () => {
     const checklists = [{ title: 'Electrical fire', items: [mixture] }];
     const problems = findChecklistProblems(
       buildFile([
-        { title: 'Emergency', category: 'normal', checklists },
-        { title: 'Ground', category: 'emergency', checklists },
+        { title: 'Emergency', category: Category.Normal, checklists },
+        { title: 'Ground', category: Category.Emergency, checklists },
       ]),
     );
     expect(problems).toEqual([
       {
-        code: 'categoryDiffersFromTitle',
-        severity: 'warning',
+        code: ProblemCode.CategoryDiffersFromTitle,
+        severity: Severity.Warning,
         groupIndex: 0,
-        category: 'normal',
-        titleCategory: 'emergency',
+        category: Category.Normal,
+        titleCategory: Category.Emergency,
       },
     ]);
   });
@@ -152,10 +162,10 @@ describe('findChecklistProblems', () => {
   it('lists the file, then shared group titles, then each group in order', () => {
     const problems = findChecklistProblems(
       buildFile([
-        { title: 'Emergency', category: 'abnormal', checklists: [] },
+        { title: 'Emergency', category: Category.Abnormal, checklists: [] },
         {
           title: 'emergency',
-          category: 'emergency',
+          category: Category.Emergency,
           checklists: [
             { title: 'Fire', items: [] },
             { title: 'fire', items: [mixture] },
@@ -164,11 +174,11 @@ describe('findChecklistProblems', () => {
       ]),
     );
     expect(problems.map(({ code }) => code)).toEqual([
-      'duplicateGroupTitle',
-      'categoryDiffersFromTitle',
-      'emptyGroup',
-      'duplicateChecklistTitle',
-      'emptyChecklist',
+      ProblemCode.DuplicateGroupTitle,
+      ProblemCode.CategoryDiffersFromTitle,
+      ProblemCode.EmptyGroup,
+      ProblemCode.DuplicateChecklistTitle,
+      ProblemCode.EmptyChecklist,
     ]);
   });
 });
@@ -176,12 +186,15 @@ describe('findChecklistProblems', () => {
 describe('hasChecklistErrors', () => {
   it('is false for no problems and for warnings only', () => {
     expect(hasChecklistErrors([])).toBe(false);
-    expect(hasChecklistErrors([{ severity: 'warning' }])).toBe(false);
+    expect(hasChecklistErrors([{ severity: Severity.Warning }])).toBe(false);
   });
 
   it('is true with one error among warnings', () => {
     expect(
-      hasChecklistErrors([{ severity: 'warning' }, { severity: 'error' }]),
+      hasChecklistErrors([
+        { severity: Severity.Warning },
+        { severity: Severity.Error },
+      ]),
     ).toBe(true);
   });
 });
