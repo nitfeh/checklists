@@ -8,6 +8,7 @@ import {
   type ChecklistMetadata,
   Format,
   ItemType,
+  Language,
   LossCode,
   ReadCode,
   type ReadOptions,
@@ -409,8 +410,47 @@ describe('writing foreflight', () => {
       { type: ItemType.Note, text: 'إنذار: حريق' },
     ]);
     expect(written).toEqual([
-      { title: 'A', note: 'NOTE: تَحذير: حريق\nNOTE: تنبيه:\nإنذار: حريق' },
+      {
+        title: 'A',
+        note: 'ملاحظة: تَحذير: حريق\nملاحظة: تنبيه:\nإنذار: حريق',
+      },
     ]);
+  });
+
+  it('spells out a type in the language of the file, or the one given', async () => {
+    const file = buildFile(
+      [
+        buildGroup('على الأرض', Category.Normal, [
+          { type: ItemType.Caution, text: 'سطح ساخن' },
+          { type: ItemType.Warning, text: 'Prop wash' },
+        ]),
+      ],
+      { name: 'قوائم النادي' },
+    );
+    const findDetails = ({ payload }: Content) =>
+      payload.groups[0]?.items?.[0]?.items?.[0]?.items?.map(
+        ({ detail }) => detail,
+      );
+    const arabic = await write(file);
+    expect(findDetails(arabic.content)).toEqual([
+      'تنبيه: سطح ساخن',
+      'تحذير: Prop wash',
+    ]);
+    expect((await readForeflightFile(arabic.bytes, options)).file).toEqual(
+      file,
+    );
+
+    const english = await write(file, {
+      ...countIds(),
+      language: Language.English,
+    });
+    expect(findDetails(english.content)).toEqual([
+      'CAUTION: سطح ساخن',
+      'WARNING: Prop wash',
+    ]);
+    expect((await readForeflightFile(english.bytes, options)).file).toEqual(
+      file,
+    );
   });
 
   it('writes any character as it is', async () => {

@@ -6,10 +6,12 @@ import {
   type ChecklistItem,
   type ChecklistTextOptions,
   ItemType,
+  Language,
   LossCode,
   Severity,
   TextCode,
   checklistFileSchema,
+  checklistTextOptionsSchema,
   formatChecklistText,
   memoryMarkerSchema,
   parseChecklistText,
@@ -1010,8 +1012,120 @@ describe('formatChecklistText with Arabic words', () => {
       '# الطوارئ\n## List\n',
     );
     expect(formatText(buildFile([], 'الطوارئ', Category.Normal))).toBe(
-      '# الطوارئ {normal}\n## List\n',
+      '# الطوارئ {طبيعية}\n## List\n',
     );
+  });
+
+  const arabic: ChecklistFile = {
+    formatVersion: 1,
+    metadata: {
+      name: 'قوائم النادي',
+      makeAndModel: 'Cessna 172S',
+      registration: 'N12345',
+      description: 'للتدريب',
+      manufacturer: 'سيسنا',
+      copyright: 'النادي',
+    },
+    groups: [
+      {
+        title: 'على الأرض',
+        category: Category.Normal,
+        checklists: [
+          {
+            title: 'قبل الإقلاع',
+            items: [
+              { type: ItemType.Note, text: 'راجع اللوحة.' },
+              { type: ItemType.Caution, text: 'سطح ساخن.', indent: 1 },
+              { type: ItemType.Warning, text: 'اهبط فورا.', centered: true },
+              { type: ItemType.Warning, text: 'Prop wash.' },
+              {
+                type: ItemType.Challenge,
+                challenge: 'البطارية',
+                response: 'مغلق',
+              },
+            ],
+          },
+        ],
+      },
+      { title: 'الدخان', category: Category.Emergency, checklists: [] },
+      { title: 'المولد', category: Category.Abnormal, checklists: [] },
+      { title: 'الطوارئ', category: Category.Normal, checklists: [] },
+    ],
+  };
+
+  it('writes every word in Arabic when the file is in Arabic', () => {
+    const text = formatText(arabic);
+    expect(text).toBe(`الاسم: قوائم النادي
+الطائرة: Cessna 172S
+التسجيل: N12345
+الوصف: للتدريب
+الصانع: سيسنا
+حقوق النشر: النادي
+
+# على الأرض
+## قبل الإقلاع
+ملاحظة: راجع اللوحة.
+  تنبيه: سطح ساخن.
+-> تحذير: اهبط فورا. <-
+تحذير: Prop wash.
+البطارية .... مغلق
+
+# الدخان {طوارئ}
+
+# المولد {غير اعتيادية}
+
+# الطوارئ {طبيعية}
+`);
+    expect(parseChecklistText(text)).toEqual({
+      file: arabic,
+      problems: [],
+      hasErrors: false,
+    });
+  });
+
+  it('writes every word in English when the file is in English, whatever the language of a line', () => {
+    expect(
+      formatText(
+        buildFile(
+          [
+            { type: ItemType.Warning, text: 'اهبط' },
+            { type: ItemType.Warning, text: 'Land as soon as possible.' },
+          ],
+          'Ground',
+          Category.Emergency,
+        ),
+      ),
+    ).toBe(
+      '# Ground {emergency}\n## List\nWARNING: اهبط\nWARNING: Land as soon as possible.\n',
+    );
+  });
+
+  it('writes the language the caller gives, and reads both whatever it is', () => {
+    const english = formatText(arabic, { language: Language.English });
+    expect(english).toMatch(/^Name: قوائم النادي\nAircraft: /u);
+    expect(english).toContain('\nWARNING: Prop wash.\n');
+    expect(english).toContain('\n# الدخان {emergency}\n');
+    expect(english).not.toMatch(/تحذير|تنبيه|ملاحظة/u);
+    expect(
+      parseChecklistText(english, { language: Language.Arabic }).file,
+    ).toEqual(arabic);
+
+    expect(
+      formatText(
+        buildFile([{ type: ItemType.Note, text: 'Check the placard.' }]),
+        { language: Language.Arabic },
+      ),
+    ).toBe('# Normal\n## List\nملاحظة: Check the placard.\n');
+  });
+
+  it('takes no other language', () => {
+    expect(
+      checklistTextOptionsSchema.safeParse({ language: 'fr' }).success,
+    ).toBe(false);
+    expect(
+      checklistTextOptionsSchema.safeParse({ language: Language.Arabic })
+        .success,
+    ).toBe(true);
   });
 });
 
@@ -1301,10 +1415,14 @@ describe('formatChecklistText, then parseChecklistText', () => {
     }));
   }
 
-  it('gives 2,000 seeded files of awkward text back, with no problems, whatever the memory marker', () => {
+  it('gives 2,000 seeded files of awkward text back, with no problems, whatever the memory marker and the language', () => {
     const markers = ['!', 'MEMORY:', '[M]', 'M', '-', '..', '<-'];
+    const languages = [undefined, Language.English, Language.Arabic];
     buildFiles(2000).forEach((file, index) => {
-      const options = { memoryMarker: markers[index % markers.length] ?? '!' };
+      const options = {
+        memoryMarker: markers[index % markers.length] ?? '!',
+        language: languages[index % languages.length],
+      };
       expect(checklistFileSchema.parse(file)).toEqual(file);
       const { text, losses } = formatChecklistText(file, options);
       expect(losses).toEqual([]);

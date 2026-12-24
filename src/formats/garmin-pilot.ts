@@ -1,5 +1,10 @@
+import { findChecklistLanguage } from '@/checklist-language.js';
 import { Severity, hasChecklistErrors } from '@/checklist-problems.js';
-import { findSectionsInTitle, splitKeyword } from '@/checklist-words.js';
+import {
+  findSectionsInTitle,
+  spellKeyword,
+  splitKeyword,
+} from '@/checklist-words.js';
 import {
   type ExportLoss,
   type ItemLocation,
@@ -46,6 +51,7 @@ import {
   type GarminPilotItem,
   garminPilotContentSchema,
 } from '@/schemas/garmin-pilot-content.js';
+import type { Language } from '@/schemas/language.js';
 
 /** Garmin Pilot. Its guide gives no limit on a text's length or characters. */
 export const garminPilotFormat: ChecklistFormat = {
@@ -119,7 +125,10 @@ function findCompletion(category: Category): number {
 /** Lays out a checklist file as the JSON of one Garmin Pilot binder. */
 export function renderGarminPilotFile(
   file: ChecklistFile,
-  { randomBytes = createRandomBytes }: WriteOptions,
+  {
+    randomBytes = createRandomBytes,
+    language = findChecklistLanguage(file),
+  }: WriteOptions,
 ): RenderedFile {
   const createId = () => formatUuid(randomBytes(16));
   const { name, losses } = findBinderName(file);
@@ -143,6 +152,7 @@ export function renderGarminPilotFile(
         const written = formatItem(
           item,
           { groupIndex, checklistIndex, itemIndex },
+          language,
           losses,
         );
         if (written) {
@@ -226,6 +236,7 @@ function findBinderName(file: ChecklistFile): {
 function formatItem(
   item: ChecklistItem,
   location: ItemLocation,
+  language: Language,
   losses: ExportLoss[],
 ): Pick<GarminPilotItem, 'title' | 'action' | 'itemType'> | undefined {
   if (item.type === ItemType.Blank) {
@@ -270,7 +281,7 @@ function formatItem(
     return {
       itemType: NOTE_ITEM,
       title: '',
-      action: `${item.type.toUpperCase()}: ${item.text}`,
+      action: spellKeyword(item.type, item.text, language),
     };
   };
 

@@ -33,12 +33,12 @@ export const dynonSkyviewFormat: ChecklistFormat = {
 /** Lays out a checklist file for Dynon SkyView. */
 export function renderDynonSkyviewFile(
   file: ChecklistFile,
-  { width }: WriteOptions,
+  options: WriteOptions,
 ): RenderedFile {
   const { checklists, losses } = renderChecklists(
     file,
     dynonSkyviewFormat,
-    width,
+    options,
   );
   return { contents: formatChklst(checklists), losses };
 }

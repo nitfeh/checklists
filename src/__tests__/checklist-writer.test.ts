@@ -10,6 +10,7 @@ import {
   Format,
   GrtKeyword,
   ItemType,
+  Language,
   LossCode,
   type WriteOptions,
   WriteStatus,
@@ -205,6 +206,15 @@ describe('writeOptionsSchema', () => {
     expect(writeOptionsSchema.safeParse({ width: 0 }).success).toBe(false);
     expect(writeOptionsSchema.safeParse({ width: 31 }).success).toBe(true);
   });
+
+  it('takes a language the engine writes, and no other', () => {
+    expect(
+      writeOptionsSchema.safeParse({ language: Language.Arabic }).success,
+    ).toBe(true);
+    expect(writeOptionsSchema.safeParse({ language: 'fr' }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe('writeChecklistFile', () => {
@@ -354,6 +364,37 @@ describe('writeChecklistFile', () => {
         LossCode.CenteringLeftOut,
       ]);
     });
+
+    it.each([Format.DynonSkyview, Format.Afs, Format.Grt])(
+      'spells out a type for %s in the language of the file, or the one given',
+      async (formatId) => {
+        const warning: ChecklistItem = {
+          type: ItemType.Warning,
+          text: 'Prop wash.',
+        };
+        expect(await writeItems([warning], formatId)).toEqual([
+          'WARNING: Prop wash.',
+        ]);
+        expect(
+          await writeItems([warning], formatId, { language: Language.Arabic }),
+        ).toEqual(['?????: Prop wash.']);
+
+        const file: ChecklistFile = {
+          ...buildList([warning]),
+          metadata: { description: 'قوائم النادي للتدريب على الطيران' },
+        };
+        expect(findExportLosses(file, formatId)).toContainEqual({
+          code: LossCode.CharacterLost,
+          groupIndex: 0,
+          checklistIndex: 0,
+          itemIndex: 0,
+          characters: ['ت', 'ح', 'ذ', 'ي', 'ر'],
+        });
+        expect(
+          findCodes(file, formatId, { language: Language.English }),
+        ).not.toContain(LossCode.CharacterLost);
+      },
+    );
 
     it('puts a response that does not fit on a line of its own', async () => {
       expect(

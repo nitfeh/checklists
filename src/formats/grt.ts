@@ -56,9 +56,10 @@ export function isGrtListLine(line: string): boolean {
 /** Lays out a checklist file for GRT. */
 export function renderGrtFile(
   file: ChecklistFile,
-  { width, grtKeyword = GrtKeyword.List }: WriteOptions,
+  options: WriteOptions,
 ): RenderedFile {
-  const { checklists, losses } = renderChecklists(file, grtFormat, width);
+  const { grtKeyword = GrtKeyword.List } = options;
+  const { checklists, losses } = renderChecklists(file, grtFormat, options);
   return {
     contents: checklists
       .map(({ title, lines }) =>

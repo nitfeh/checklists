@@ -1,10 +1,13 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
+import { findChecklistLanguage } from '@/checklist-language.js';
 import { Severity, hasChecklistErrors } from '@/checklist-problems.js';
 import {
   type KeywordType,
+  categoryTags,
   findCategoryInTag,
   findMetadataField,
   metadataWords,
+  spellKeyword,
   splitKeyword,
 } from '@/checklist-words.js';
 import {
@@ -29,6 +32,7 @@ import {
   defaultMemoryMarker,
 } from '@/schemas/checklist-text-options.js';
 import type { Checklist } from '@/schemas/checklist.js';
+import type { Language } from '@/schemas/language.js';
 
 /** Why a line of checklist text could not be read as written. */
 export enum TextCode {
@@ -396,12 +400,13 @@ export interface FormattedChecklistText {
   losses: ChecklistTextLoss[];
 }
 
-/** Writes a checklist file as checklist text, with the leaders of each checklist ending in one column. `parseChecklistText` reads it back as the same file, with no problems, given the same options and no losses. */
+/** Writes a checklist file as checklist text, its keys, keywords and tags in one language and the leaders of each checklist ending in one column. `parseChecklistText` reads it back as the same file, with no problems, given the same options and no losses. */
 export function formatChecklistText(
   file: ChecklistFile,
   options: ChecklistTextOptions = {},
 ): FormattedChecklistText {
   const memoryMarker = options.memoryMarker ?? defaultMemoryMarker;
+  const language = options.language ?? findChecklistLanguage(file);
   const losses: ChecklistTextLoss[] = [];
   if (file.id !== undefined) {
     losses.push({ code: LossCode.IdLeftOut });
@@ -412,7 +417,7 @@ export function formatChecklistText(
   ) as (keyof ChecklistMetadata)[]) {
     const value = file.metadata[field];
     if (value !== undefined) {
-      lines.push(`${metadataWords[field].en[0]}: ${escapeText(value)}`);
+      lines.push(`${metadataWords[field][language][0]}: ${escapeText(value)}`);
     }
   }
 
@@ -420,14 +425,14 @@ export function formatChecklistText(
     if (lines.length > 0) {
       lines.push('');
     }
-    lines.push(`# ${formatGroupTitle(group)}`);
+    lines.push(`# ${formatGroupTitle(group, language)}`);
     group.checklists.forEach((checklist, checklistIndex) => {
       if (checklistIndex > 0) {
         lines.push('');
       }
       lines.push(
         `## ${escapeText(checklist.title)}`,
-        ...formatItems(checklist.items, memoryMarker),
+        ...formatItems(checklist.items, memoryMarker, language),
       );
       if (checklist.id !== undefined) {
         losses.push({ code: LossCode.IdLeftOut, groupIndex, checklistIndex });
@@ -460,7 +465,10 @@ export function formatChecklistText(
   };
 }
 
-function formatGroupTitle({ title, category }: ChecklistGroup): string {
+function formatGroupTitle(
+  { title, category }: ChecklistGroup,
+  language: Language,
+): string {
   let written = escapeText(title);
   if (CATEGORY_TAG.test(written)) {
     const brace = written.lastIndexOf('{');
@@ -468,12 +476,13 @@ function formatGroupTitle({ title, category }: ChecklistGroup): string {
   }
   return (findCategoryInTitle(title) ?? Category.Normal) === category
     ? written
-    : `${written} {${category}}`;
+    : `${written} {${categoryTags[category][language]}}`;
 }
 
 function formatItems(
   items: readonly ChecklistItem[],
   memoryMarker: string,
+  language: Language,
 ): string[] {
   const leaderColumn = Math.max(
     0,
@@ -482,7 +491,7 @@ function formatItems(
         item.type === ItemType.Challenge &&
         item.response !== undefined &&
         item.centered === undefined
-          ? [formatItemStart(item, memoryMarker).length]
+          ? [formatItemStart(item, memoryMarker, language).length]
           : [],
       )
       .filter((length) => length <= LEADER_COLUMN_LIMIT),
@@ -492,7 +501,7 @@ function formatItems(
     if (item.type === ItemType.Blank) {
       return index > 0 && index < items.length - 1 ? '' : '---';
     }
-    const start = formatItemStart(item, memoryMarker);
+    const start = formatItemStart(item, memoryMarker, language);
     if (item.type !== ItemType.Challenge || item.response === undefined) {
       return item.centered ? `-> ${start} <-` : start;
     }
@@ -512,6 +521,7 @@ function formatItems(
 function formatItemStart(
   item: Exclude<ChecklistItem, { type: ItemType.Blank }>,
   memoryMarker: string,
+  language: Language,
 ): string {
   const indent = '  '.repeat(item.indent ?? 0);
   switch (item.type) {
@@ -527,7 +537,7 @@ function formatItemStart(
     case ItemType.Note:
     case ItemType.Caution:
     case ItemType.Warning:
-      return `${indent}${item.type.toUpperCase()}: ${escapeText(item.text)}`;
+      return `${indent}${spellKeyword(item.type, escapeText(item.text), language)}`;
   }
 }
 

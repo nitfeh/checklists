@@ -1,4 +1,5 @@
 export * from '@/schemas/line.js';
+export * from '@/schemas/language.js';
 export * from '@/schemas/checklist-item.js';
 export * from '@/schemas/library-id.js';
 export * from '@/schemas/checklist-origin.js';
@@ -6,6 +7,7 @@ export * from '@/schemas/checklist.js';
 export * from '@/schemas/checklist-group.js';
 export * from '@/schemas/checklist-file.js';
 export * from '@/checklist-category.js';
+export * from '@/checklist-language.js';
 export * from '@/checklist-problems.js';
 export * from '@/schemas/guidance-settings.js';
 export * from '@/guidance-cautions.js';

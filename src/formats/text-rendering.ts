@@ -1,4 +1,6 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
+import { findChecklistLanguage } from '@/checklist-language.js';
+import { spellKeyword } from '@/checklist-words.js';
 import {
   type ExportLoss,
   type LineLocation,
@@ -14,6 +16,8 @@ import {
   ItemType,
   maxIndent,
 } from '@/schemas/checklist-item.js';
+import type { WriteOptions } from '@/schemas/format-options.js';
+import type { Language } from '@/schemas/language.js';
 import { wrapLine } from '@/text-fitting.js';
 
 /** What one level of indent is written as. */
@@ -44,10 +48,11 @@ export type MeasurePrefix = (
 export function renderChecklists(
   file: ChecklistFile,
   format: ChecklistFormat,
-  requestedWidth: number | undefined,
+  options: WriteOptions,
   measurePrefix: MeasurePrefix = () => 0,
 ): RenderedChecklists {
-  const width = findWidth(format, requestedWidth);
+  const width = findWidth(format, options.width);
+  const language = options.language ?? findChecklistLanguage(file);
   const checklists: RenderedChecklist[] = [];
   const losses: ExportLoss[] = findMetadataLosses(file, format);
 
@@ -91,6 +96,7 @@ export function renderChecklists(
             item,
             { ...location, itemIndex },
             format,
+            language,
             lines.length + 1,
             measureRoom,
             itemLosses,
@@ -180,6 +186,7 @@ function renderItem(
   item: ChecklistItem,
   location: LineLocation & { itemIndex: number },
   format: ChecklistFormat,
+  language: Language,
   lineNumber: number,
   measureRoom: (lineNumber: number) => number | undefined,
   losses: ExportLoss[],
@@ -217,7 +224,7 @@ function renderItem(
   }
 
   const [text = '', response] = fitCharacters(
-    spellItem(item),
+    spellItem(item, language),
     format.characters,
     location,
     losses,
@@ -242,6 +249,7 @@ function renderItem(
 /** An item's text with its type spelled out, then a challenge's response if it has one. */
 function spellItem(
   item: Exclude<ChecklistItem, { type: ItemType.Blank }>,
+  language: Language,
 ): string[] {
   switch (item.type) {
     case ItemType.Challenge:
@@ -255,7 +263,7 @@ function spellItem(
     case ItemType.Note:
     case ItemType.Caution:
     case ItemType.Warning:
-      return [`${item.type.toUpperCase()}: ${item.text}`];
+      return [spellKeyword(item.type, item.text, language)];
   }
 }
 

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { isKeyword } from '@/checklist-words.js';
+import { languageSchema } from '@/schemas/language.js';
 
 /** What starts a memory item in checklist text when no other marker is given. */
 export const defaultMemoryMarker = '!';
@@ -19,5 +20,7 @@ export const memoryMarkerSchema = z
 export const checklistTextOptionsSchema = z.strictObject({
   /** `defaultMemoryMarker` when not given. */
   memoryMarker: memoryMarkerSchema.optional(),
+  /** The language the metadata keys, the keywords and the tags are written in. The one `findChecklistLanguage` finds when not given. Reading takes both. */
+  language: languageSchema.optional(),
 });
 export type ChecklistTextOptions = z.infer<typeof checklistTextOptionsSchema>;

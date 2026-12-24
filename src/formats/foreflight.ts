@@ -1,5 +1,10 @@
+import { findChecklistLanguage } from '@/checklist-language.js';
 import { Severity, hasChecklistErrors } from '@/checklist-problems.js';
-import { splitKeyword } from '@/checklist-words.js';
+import {
+  type KeywordType,
+  spellKeyword,
+  splitKeyword,
+} from '@/checklist-words.js';
 import {
   type ExportLoss,
   type GroupLocation,
@@ -47,6 +52,7 @@ import {
   foreflightContentSchema,
 } from '@/schemas/foreflight-content.js';
 import type { ReadOptions, WriteOptions } from '@/schemas/format-options.js';
+import type { Language } from '@/schemas/language.js';
 
 /** ForeFlight. Its guide gives no limit on a text's length or characters. */
 export const foreflightFormat: ChecklistFormat = {
@@ -90,7 +96,10 @@ interface WrittenDetail {
 /** Lays out a checklist file as the JSON of one ForeFlight checklist. */
 export function renderForeflightFile(
   file: ChecklistFile,
-  { randomBytes = createRandomBytes }: WriteOptions,
+  {
+    randomBytes = createRandomBytes,
+    language = findChecklistLanguage(file),
+  }: WriteOptions,
 ): RenderedFile {
   const createId = () => formatUuid(randomBytes(16)).replaceAll('-', '');
   const losses: ExportLoss[] = findMetadataLosses(file, foreflightFormat);
@@ -106,6 +115,7 @@ export function renderForeflightFile(
           items,
           { groupIndex, checklistIndex },
           createId,
+          language,
           losses,
         );
         return {
@@ -154,6 +164,7 @@ function formatItems(
   items: readonly ChecklistItem[],
   checklist: LineLocation,
   createId: () => string,
+  language: Language,
   losses: ExportLoss[],
 ): (WrittenCheck | WrittenDetail)[] {
   const written: (WrittenCheck | WrittenDetail)[] = [];
@@ -179,13 +190,13 @@ function formatItems(
         indent: item.indent,
       });
     }
-    const spellOut = (text: string) => {
+    const spellOut = (type: KeywordType, text: string) => {
       losses.push({
         code: LossCode.ItemTypeSpelledOut,
         ...location,
-        type: item.type,
+        type,
       });
-      return `${item.type.toUpperCase()}: ${text}`;
+      return spellKeyword(type, text, language);
     };
     const addDetail = (fields: { title?: string; detail?: string }) => {
       written.push({ objectId: createId(), type: DETAIL_ITEM, ...fields });
@@ -204,7 +215,9 @@ function formatItems(
       }
       case ItemType.Note: {
         // A note that starts with a keyword is spelled out, or it would be read as that type. One with nothing after it too: it is read as the type of the line below.
-        const text = splitKeyword(item.text) ? spellOut(item.text) : item.text;
+        const text = splitKeyword(item.text)
+          ? spellOut(item.type, item.text)
+          : item.text;
         if (lastCheck) {
           lastCheck.note =
             lastCheck.note === undefined ? text : `${lastCheck.note}\n${text}`;
@@ -226,7 +239,7 @@ function formatItems(
         return;
       case ItemType.Caution:
       case ItemType.Warning:
-        addDetail({ detail: spellOut(item.text) });
+        addDetail({ detail: spellOut(item.type, item.text) });
         return;
     }
   });

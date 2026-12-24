@@ -38,12 +38,12 @@ const IN_FLIGHT_PAGE = 6;
 /** Lays out a checklist file for Advanced Flight Systems. An empty checklist gets one empty line, so the pages after it stay where they are. */
 export function renderAfsFile(
   file: ChecklistFile,
-  { width }: WriteOptions,
+  options: WriteOptions,
 ): RenderedFile {
   const { checklists, losses } = renderChecklists(
     file,
     afsFormat,
-    width,
+    options,
     (checklistNumber, lineNumber) =>
       formatChklstPrefix(checklistNumber, lineNumber).length,
   );

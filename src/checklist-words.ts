@@ -2,13 +2,11 @@ import { Section } from '@/export-losses.js';
 import type { ChecklistMetadata } from '@/schemas/checklist-file.js';
 import { Category } from '@/schemas/checklist-group.js';
 import { ItemType } from '@/schemas/checklist-item.js';
+import { Language } from '@/schemas/language.js';
 import { foldText } from '@/text-folding.js';
 
-/** The forms a word is read in. */
-interface WordForms {
-  en: readonly [string, ...string[]];
-  ar: readonly [string, ...string[]];
-}
+/** The forms a word is read in. The first of a language is the one written. */
+type WordForms = Record<Language, readonly [string, ...string[]]>;
 
 /** An item type spelled out in front of its text. */
 export type KeywordType = ItemType.Note | ItemType.Caution | ItemType.Warning;
@@ -44,6 +42,13 @@ export const categoryWords: Record<Category, WordForms> = {
     en: ['emergency', 'emergencies'],
     ar: ['طوارئ', 'طارئ', 'اضطراري'],
   },
+};
+
+/** What is written in a tag. The Arabic is in the form it takes beside "الحالات". */
+export const categoryTags: Record<Category, Record<Language, string>> = {
+  [Category.Normal]: { en: 'normal', ar: 'طبيعية' },
+  [Category.Abnormal]: { en: 'abnormal', ar: 'غير اعتيادية' },
+  [Category.Emergency]: { en: 'emergency', ar: 'طوارئ' },
 };
 
 /** The sections of Garmin Pilot that a group's title can name. */
@@ -98,6 +103,15 @@ export function splitKeyword(
       ? undefined
       : keywordTypes.get(buildWordKey(text.slice(0, colon)));
   return type && { type, text: text.slice(colon + 1).trim() };
+}
+
+/** Writes an item's text with its type in front, as `splitKeyword` reads it. */
+export function spellKeyword(
+  type: KeywordType,
+  text: string,
+  language: Language,
+): string {
+  return `${keywordWords[type][language][0]}: ${text}`;
 }
 
 /** The metadata field a key of checklist text sets. */

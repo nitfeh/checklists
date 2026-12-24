@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  categoryTags,
   categoryWords,
+  findCategoryInTag,
   findMetadataField,
   isKeyword,
   keywordWords,
   metadataWords,
   sectionWords,
+  spellKeyword,
   splitKeyword,
 } from '@/checklist-words.js';
-import { ItemType, foldText } from '@/checklists.js';
+import { Category, ItemType, Language, foldText } from '@/checklists.js';
 
 describe('the table of words', () => {
   it('holds each form under one meaning only', () => {
@@ -56,6 +59,52 @@ describe('splitKeyword', () => {
     ': A',
   ])('finds no keyword at the start of "%s"', (text) => {
     expect(splitKeyword(text)).toBeUndefined();
+  });
+});
+
+describe('spellKeyword', () => {
+  it('writes the word of each type in a language', () => {
+    expect(spellKeyword(ItemType.Note, 'x', Language.English)).toBe('NOTE: x');
+    expect(spellKeyword(ItemType.Caution, 'x', Language.English)).toBe(
+      'CAUTION: x',
+    );
+    expect(spellKeyword(ItemType.Warning, 'x', Language.English)).toBe(
+      'WARNING: x',
+    );
+    expect(spellKeyword(ItemType.Note, 'س', Language.Arabic)).toBe('ملاحظة: س');
+    expect(spellKeyword(ItemType.Caution, 'س', Language.Arabic)).toBe(
+      'تنبيه: س',
+    );
+    expect(spellKeyword(ItemType.Warning, 'س', Language.Arabic)).toBe(
+      'تحذير: س',
+    );
+  });
+
+  it('writes what splitKeyword reads as the same type', () => {
+    for (const type of [
+      ItemType.Note,
+      ItemType.Caution,
+      ItemType.Warning,
+    ] as const) {
+      for (const language of Object.values(Language)) {
+        expect(splitKeyword(spellKeyword(type, 'x', language))).toEqual({
+          type,
+          text: 'x',
+        });
+      }
+    }
+  });
+});
+
+describe('categoryTags', () => {
+  it('are read as their category in each language', () => {
+    for (const category of Object.values(Category)) {
+      for (const language of Object.values(Language)) {
+        expect(findCategoryInTag(categoryTags[category][language])).toBe(
+          category,
+        );
+      }
+    }
   });
 });
 

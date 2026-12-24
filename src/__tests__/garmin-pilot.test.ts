@@ -8,6 +8,7 @@ import {
   type ChecklistMetadata,
   Format,
   ItemType,
+  Language,
   LossCode,
   ReadCode,
   type ReadOptions,
@@ -111,8 +112,11 @@ interface Content {
   }[];
 }
 
-async function write(file: ChecklistFile) {
-  const result = await writeChecklistFile(file, Format.GarminPilot, countIds());
+async function write(file: ChecklistFile, writeOptions?: WriteOptions) {
+  const result = await writeChecklistFile(file, Format.GarminPilot, {
+    ...countIds(),
+    ...writeOptions,
+  });
   if (result.status !== WriteStatus.Written) {
     throw new Error(result.status);
   }
@@ -371,9 +375,38 @@ describe('writing garminPilot', () => {
       { type: ItemType.Note, text: 'إنذار: حريق' },
     ]);
     expect(written).toEqual([
-      [11, '', 'NOTE: تَحذير: حريق'],
+      [11, '', 'ملاحظة: تَحذير: حريق'],
       [11, '', 'إنذار: حريق'],
     ]);
+  });
+
+  it('spells out a type in the language of the file, or the one given', async () => {
+    const file = buildFile(
+      [
+        buildGroup('أخرى', Category.Normal, [
+          { type: ItemType.Caution, text: 'سطح ساخن' },
+          { type: ItemType.Warning, text: 'Prop wash' },
+        ]),
+      ],
+      { name: 'قوائم النادي' },
+    );
+    const { object, bytes } = await write(file);
+    expect(object?.checklistItems.map(({ action }) => action)).toEqual([
+      'تنبيه: سطح ساخن',
+      'تحذير: Prop wash',
+    ]);
+    const { items } = file.groups[0]?.checklists[0] ?? {};
+    const readItems = async (written: Uint8Array) =>
+      (await readGarminPilotFile(written, options)).file.groups[0]
+        ?.checklists[0]?.items;
+    expect(await readItems(bytes)).toEqual(items);
+
+    const english = await write(file, { language: Language.English });
+    expect(english.object?.checklistItems.map(({ action }) => action)).toEqual([
+      'CAUTION: سطح ساخن',
+      'WARNING: Prop wash',
+    ]);
+    expect(await readItems(english.bytes)).toEqual(items);
   });
 
   it('goes on to the next checklist after a normal one only', async () => {
