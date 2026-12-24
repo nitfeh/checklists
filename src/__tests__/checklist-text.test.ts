@@ -1072,6 +1072,90 @@ describe('parseChecklistText', () => {
       ).toEqual({ items, problems: [] });
     });
 
+    it.each(['\u200E', '\u200F', '\u061C', '\u200F\u200E'])(
+      'parts a line at a leader with %j beside or between its dots',
+      (mark) => {
+        expect(
+          parseItems(
+            `Fuel ${mark}.. ON\nFuel ..${mark} ON\nFuel ${mark}....${mark} ON\nFuel ..${mark}.. ON\nالوقود ${mark}.. تشغيل\n! Fuel ${mark}.. ON\n-> Fuel ..${mark} ON <-\nFuel ..${mark}`,
+          ),
+        ).toEqual({
+          items: [
+            { type: ItemType.Challenge, challenge: 'Fuel', response: 'ON' },
+            { type: ItemType.Challenge, challenge: 'Fuel', response: 'ON' },
+            { type: ItemType.Challenge, challenge: 'Fuel', response: 'ON' },
+            { type: ItemType.Challenge, challenge: 'Fuel', response: 'ON' },
+            {
+              type: ItemType.Challenge,
+              challenge: 'الوقود',
+              response: 'تشغيل',
+            },
+            {
+              type: ItemType.Challenge,
+              challenge: 'Fuel',
+              response: 'ON',
+              memory: true,
+            },
+            {
+              type: ItemType.Challenge,
+              challenge: 'Fuel',
+              response: 'ON',
+              centered: true,
+            },
+            { type: ItemType.Challenge, challenge: 'Fuel' },
+          ],
+          problems: [],
+        });
+      },
+    );
+
+    it('keeps a mark with a space between it and the leader', () => {
+      expect(
+        parseItems(
+          'Fuel\u200F .. ON\nFuel \u200F .. ON\nFuel .. \u200FON\nFuel .. \u200F ON',
+        ).items,
+      ).toEqual([
+        { type: ItemType.Challenge, challenge: 'Fuel\u200F', response: 'ON' },
+        { type: ItemType.Challenge, challenge: 'Fuel \u200F', response: 'ON' },
+        { type: ItemType.Challenge, challenge: 'Fuel', response: '\u200FON' },
+        { type: ItemType.Challenge, challenge: 'Fuel', response: '\u200F ON' },
+      ]);
+    });
+
+    it.each([
+      'Wait\u200F... RICH',
+      'Wait...\u200F RICH',
+      'Mixture \u200F. RICH',
+      'Mixture .\u200F RICH',
+      'Mixture \u200F..RICH',
+      'Mixture ..\u200FRICH',
+      '\u200F.. RICH',
+    ])('takes %j as text, marks and all', (challenge) => {
+      expect(parseItems(challenge)).toEqual({
+        items: [{ type: ItemType.Challenge, challenge }],
+        problems: [],
+      });
+    });
+
+    it('reads escaped dots beside a mark as part of the challenge', () => {
+      expect(
+        parseItems(
+          'Wait \u200F\\... then \u200F.... DONE\nWait \\..\u200F then ..\u200F DONE',
+        ).items,
+      ).toEqual([
+        {
+          type: ItemType.Challenge,
+          challenge: 'Wait \u200F... then',
+          response: 'DONE',
+        },
+        {
+          type: ItemType.Challenge,
+          challenge: 'Wait ..\u200F then',
+          response: 'DONE',
+        },
+      ]);
+    });
+
     it('passes over no other direction control', () => {
       expect(parseItems('\u202E# Fire').items).toEqual([
         { type: ItemType.Challenge, challenge: '\u202E# Fire' },
@@ -1285,6 +1369,25 @@ describe('formatChecklistText', () => {
       '# Fire \\{emergency}\u200F\n## List\n\\\u200F# Engine\n\\\u200F ! Fuel\n\\---\u200F\n\u200FFuel\n',
     );
     expect(parseChecklistText(text).file).toEqual(file);
+  });
+
+  it('escapes a leader in a challenge, whatever marks are beside its dots', () => {
+    const file = buildFile([
+      { type: ItemType.Challenge, challenge: 'Wait \u200F.. then' },
+      { type: ItemType.Challenge, challenge: 'Wait ..\u061C', response: 'ON' },
+      { type: ItemType.Challenge, challenge: 'Wait .\u200E. then' },
+      { type: ItemType.Challenge, challenge: 'Wait \u200F', response: 'ON' },
+      { type: ItemType.Challenge, challenge: 'Wait\u200F.. then' },
+    ]);
+    const text = formatText(file);
+    expect(text).toBe(
+      '# Normal\n## List\nWait \u200F\\.. then\nWait \\..\u061C .... ON\nWait \\.\u200E. then\nWait \u200F ....... ON\nWait\u200F.. then\n',
+    );
+    expect(parseChecklistText(text)).toEqual({
+      file,
+      problems: [],
+      hasErrors: false,
+    });
   });
 
   it('escapes what would read as something else', () => {
@@ -1692,6 +1795,8 @@ describe('formatChecklistText, then parseChecklistText', () => {
     '\u061C>',
     '<-\u200F',
     '{emergency}\u200E',
+    ' \u200F..',
+    '..\u061C ',
   ];
 
   function buildFiles(count: number): ChecklistFile[] {

@@ -81,12 +81,17 @@ export interface ParsedChecklistText {
 const HEADING = /^(#+)(?:\s+(.*))?$/u;
 const METADATA = /^([\p{L}\p{M}\p{Cf} ]+?)\s*:(.*)$/u;
 
+const MARKS = [...directionMarks].join('');
 /** Space and direction marks, which may stand before a marker that opens a line and after one that closes it. */
-const MARGIN = `[\\s${[...directionMarks].join('')}]*`;
+const MARGIN = `[\\s${MARKS}]*`;
 const LEADING_MARGIN = new RegExp(`^${MARGIN}`, 'u');
 const CATEGORY_TAG = new RegExp(`(?:^|\\s)\\{([^{}\\\\]*)\\}${MARGIN}$`, 'u');
 const CENTERED = new RegExp(`^->(.*)<-${MARGIN}$`, 'u');
 const BLANK_MARK = new RegExp(`^-{3,}${MARGIN}$`, 'u');
+/** Two or more dots, with direction marks among them, up to a space or the end. */
+const LEADER_DOTS = `\\.[${MARKS}]*\\.[.${MARKS}]*(?=\\s|$)`;
+const LEADER = new RegExp(`^[${MARKS}]*${LEADER_DOTS}`, 'u');
+const LEADER_IN_TEXT = new RegExp(`(\\s[${MARKS}]*)(${LEADER_DOTS})`, 'gu');
 
 /** A challenge of no more columns than this sets where its checklist's leaders end. */
 const LEADER_COLUMN_LIMIT = 44;
@@ -104,7 +109,7 @@ const MIN_LEADER_DOTS = 4;
  * - An empty line between two items of a checklist is a blank item. `---` is a blank item anywhere.
  * - Two leading spaces, or a tab, are one indent level. `-> … <-` centers a line.
  * - `\` makes the next character literal.
- * - Direction marks before a marker that opens a line, or after `<-`, `---` or a tag, are passed over. Any other is part of the text, and a text of only invisible characters is empty.
+ * - Direction marks before a marker that opens a line, or after `<-`, `---` or a tag, or beside or between the dots of a leader, are passed over. Any other is part of the text, and a text of only invisible characters is empty.
  *
  * The metadata keys, the keywords and the categories are read in English and in Arabic.
  */
@@ -378,32 +383,21 @@ function dropMarksBeforeMarker(line: string, memoryMarker: string): string {
   return hasMarker ? margin.replace(/\S/gu, '') + rest : line;
 }
 
-/** Parts a line at its first leader that no `\` escapes. */
+/** Parts a line at its first leader that no `\` escapes. The direction marks beside the dots go with them. */
 function splitAtLeader(body: string): [string, string | undefined] {
   let index = 0;
   while (index < body.length) {
-    const character = body[index];
-    if (character === '\\') {
+    if (body[index] === '\\') {
       index += 2;
       continue;
     }
-    if (character !== '.') {
-      index += 1;
-      continue;
+    if (isSpace(body[index - 1])) {
+      const [leader] = LEADER.exec(body.slice(index)) ?? [];
+      if (leader !== undefined) {
+        return [body.slice(0, index), body.slice(index + leader.length)];
+      }
     }
-    let end = index;
-    while (body[end] === '.') {
-      end += 1;
-    }
-    if (
-      end - index >= 2 &&
-      index > 0 &&
-      isSpace(body[index - 1]) &&
-      (end === body.length || isSpace(body[end]))
-    ) {
-      return [body.slice(0, index), body.slice(end)];
-    }
-    index = end;
+    index += 1;
   }
   return [body, undefined];
 }
@@ -574,10 +568,7 @@ function escapeText(text: string): string {
 
 /** Escapes what would make a challenge read as something else: a leader inside it, and a marker at its start, whatever direction marks it is behind. */
 function escapeChallenge(challenge: string, memoryMarker: string): string {
-  const escaped = escapeText(challenge).replace(
-    /(\s)(\.{2,})(?=\s|$)/gu,
-    '$1\\$2',
-  );
+  const escaped = escapeText(challenge).replace(LEADER_IN_TEXT, '$1\\$2');
   const opening = escaped.replace(LEADING_MARGIN, '');
   return /^(?:#|>|->)/u.test(opening) ||
     BLANK_MARK.test(opening) ||
