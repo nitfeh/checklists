@@ -1,6 +1,6 @@
 {
   "name": "@nitfeh/checklists",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "The TypeScript engine behind Nitfeh's checklists.",
   "license": "GPL-3.0-only",
   "type": "module",
