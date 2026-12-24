@@ -126,6 +126,7 @@ const readOptions: ReadOptions = {
 
 const settings: GuidanceSettings = {
   statuslessResponses: checklists.statuslessResponsePreset.value,
+  valueChallenges: checklists.valueChallengePreset.value,
   completionPhrases: checklists.completionPhrasePreset.value,
   phases: [{ id: '١', category: Category.Normal, titles: ['الصعود'] }],
   maxChecks: 1,

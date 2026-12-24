@@ -14,6 +14,7 @@ import {
   memoryItemPresets,
   phasePresets,
   statuslessResponsePreset,
+  valueChallengePreset,
 } from '@/checklists.js';
 
 // The phases of flight are those of the FAA's Airplane Flying Handbook, p. 1-15.
@@ -81,7 +82,7 @@ describe('findGuidanceCautions', () => {
 
     it('finds a response that is only statusless words, in any case', () => {
       const responses = [
-        'AS REQUIRED',
+        'TESTED',
         'Checked.',
         'CHECKED & SET',
         'checked and set',
@@ -142,7 +143,6 @@ describe('findGuidanceCautions', () => {
       ).some(({ code }) => code === CautionCode.StatuslessResponse);
 
     it.each([
-      'حسب الحاجة',
       'تم الفحص',
       'مفحوص',
       'مفحوصة',
@@ -176,6 +176,8 @@ describe('findGuidanceCautions', () => {
       'مفحوص وممتلئ',
       'و',
       'مكتملة',
+      'AS REQUIRED',
+      'حسب الحاجة',
     ])('passes "%s"', (response) => {
       expect(isStatusless(response)).toBe(false);
     });
@@ -214,6 +216,162 @@ describe('findGuidanceCautions', () => {
         { type: ItemType.Challenge, challenge: 'Altimeter', response: 'SET' },
       ]);
       expect(findGuidanceCautions(file)).toEqual([]);
+    });
+  });
+
+  describe('with valueChallenges', () => {
+    const settings = {
+      statuslessResponses: statuslessResponsePreset.value,
+      valueChallenges: valueChallengePreset.value,
+    };
+    const check = (challenge: string, response?: string): ChecklistItem => ({
+      type: ItemType.Challenge,
+      challenge,
+      ...(response !== undefined && { response }),
+    });
+    const under: ChecklistItem = {
+      type: ItemType.Challenge,
+      challenge: 'Left',
+      response: '19 GAL',
+      indent: 1,
+    };
+    const find = (items: ChecklistItem[], given = settings) =>
+      findGuidanceCautions(buildList(items), given);
+
+    it.each([
+      'Fuel quantity',
+      'FUEL QTY indications',
+      'Fuel Quantity Gauges',
+      'Totalized fuel quantity',
+      'Fuel quantities',
+      'Altimeter(s)',
+      'ALTIMETERS (PFD & Standby)',
+      'Altimeter/DG',
+      'V speeds',
+      'Takeoff V-speeds',
+      'V speeds (V1, VR, V2)',
+      'V-speed bugs',
+      'VSPEEDS',
+      'كمّية الوقود',
+      'ضبط مقياس الارتفاع',
+      'سرعات V',
+      'كميات الوقود',
+      'مقياسا الارتفاع',
+      'مقاييس الارتفاع',
+      'مقياس الاتجاه ومقياس الارتفاع',
+    ])('finds "%s" with a statusless response', (challenge) => {
+      expect(find([check(challenge, 'CHECK')])).toEqual([
+        { code: CautionCode.StatuslessResponse, ...at(0) },
+      ]);
+    });
+
+    it.each([
+      'Fuel selector',
+      'Fuel pressure',
+      'Parking brake',
+      'Flight instruments',
+      'Rev speeds',
+      'مضخة الوقود',
+    ])('passes "%s" with a statusless response', (challenge) => {
+      expect(find([check(challenge, 'SET')])).toEqual([]);
+    });
+
+    it('passes one with its value, or that says how it is checked', () => {
+      expect(
+        find([
+          check('Fuel quantity', '38 GAL'),
+          check('Fuel quantity', 'CHECK VISUALLY'),
+          check('Altimeter', 'SET 29.92'),
+        ]),
+      ).toEqual([]);
+    });
+
+    it('finds one with no response where another challenge has one', () => {
+      expect(
+        find([mixture, check('Altimeter'), check('Takeoff briefing')]),
+      ).toEqual([{ code: CautionCode.MissingResponse, ...at(1) }]);
+    });
+
+    it('passes one with no response in a list of things to do', () => {
+      expect(
+        find([
+          check('Fuel quantity'),
+          check('Altimeter'),
+          { type: ItemType.Note, text: 'Set 29.92 above 18,000 feet.' },
+        ]),
+      ).toEqual([]);
+    });
+
+    it('passes one with its value in its words or under it, and a heading', () => {
+      expect(
+        find([
+          check('Altimeter 29.92'),
+          check('مقياس الارتفاع ٢٩٫٩٢'),
+          check('Fuel quantity'),
+          under,
+          { type: ItemType.Challenge, challenge: 'V speeds', centered: true },
+        ]),
+      ).toEqual([]);
+    });
+
+    it('passes one with its value elsewhere, whatever the response', () => {
+      expect(
+        find([
+          check('Altimeter 29.92', 'SET'),
+          check('Fuel quantity', 'CHECK'),
+          under,
+        ]),
+      ).toEqual([]);
+    });
+
+    it.each<ChecklistItem>([
+      { type: ItemType.Blank },
+      { type: ItemType.Note, text: 'Read both gauges.', indent: 1 },
+      { type: ItemType.Caution, text: 'Gauges can be wrong.', indent: 1 },
+    ])('looks past a $type for the value under it', (between) => {
+      expect(
+        find([mixture, check('Fuel quantity'), between, under]).filter(
+          ({ code }) => code === CautionCode.MissingResponse,
+        ),
+      ).toEqual([]);
+    });
+
+    it('takes no challenge for a name with no letter left', () => {
+      expect(find([mixture], { ...settings, valueChallenges: ['ـ'] })).toEqual(
+        [],
+      );
+      expect(
+        find([check('Mixture', 'SET')], {
+          ...settings,
+          valueChallenges: ['ـ'],
+        }),
+      ).toEqual([]);
+    });
+
+    it('finds one whose only lines under it are a caution', () => {
+      const caution: ChecklistItem = {
+        type: ItemType.Caution,
+        text: 'Gauges can be wrong.',
+        indent: 1,
+      };
+      expect(
+        find([mixture, check('Fuel quantity'), caution, mixture]).map(
+          ({ code }) => code,
+        ),
+      ).toEqual([CautionCode.MissingResponse, CautionCode.CautionAfterAction]);
+    });
+
+    it('finds only a missing response when no words are given', () => {
+      const { valueChallenges } = settings;
+      const items = [check('Altimeter', 'SET'), check('Fuel quantity')];
+      expect(
+        findGuidanceCautions(buildList(items), { valueChallenges }),
+      ).toEqual([{ code: CautionCode.MissingResponse, ...at(1) }]);
+    });
+
+    it('finds nothing with no challenges named', () => {
+      const items = [check('Altimeter', 'SET'), check('Fuel quantity')];
+      expect(find(items, { ...settings, valueChallenges: [] })).toEqual([]);
     });
   });
 
@@ -725,6 +883,7 @@ describe('guidanceSettingsSchema', () => {
   it('accepts every preset', () => {
     const settings = {
       statuslessResponses: statuslessResponsePreset.value,
+      valueChallenges: valueChallengePreset.value,
       completionPhrases: completionPhrasePreset.value,
       maxMemoryItems: memoryItemPresets.cap676MultiCrew.value,
       maxChecks: 20,
@@ -755,6 +914,7 @@ describe('presets', () => {
   it('cite a source for every preset and every caution', () => {
     const presets = [
       statuslessResponsePreset,
+      valueChallengePreset,
       completionPhrasePreset,
       ...Object.values(memoryItemPresets),
       ...Object.values(phasePresets),

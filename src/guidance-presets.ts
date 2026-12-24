@@ -16,6 +16,8 @@ export enum Guidance {
   AirplaneFlyingHandbook = 'airplaneFlyingHandbook',
   /** 14 CFR 91.503. */
   Cfr91_503 = 'cfr91_503',
+  /** GAMA Specification No. 1, Specification for Pilot's Operating Handbook, Revision 2, 18 October 1996. */
+  Gama1 = 'gama1',
 }
 
 /** Where in a document a check comes from, as the document numbers its chapters, paragraphs and pages. */
@@ -35,13 +37,11 @@ export interface GuidancePreset<Value> {
 /** Responses the guidance names as stating no status. The Arabic is ours. */
 export const statuslessResponsePreset: GuidancePreset<string[]> = {
   value: [
-    'As required',
     'Checked',
     'Check',
     'Set',
     'Tested',
     'Completed',
-    'حسب الحاجة',
     'تم الفحص',
     'مفحوص',
     'مفحوصة',
@@ -51,9 +51,32 @@ export const statuslessResponsePreset: GuidancePreset<string[]> = {
     'مكتمل',
   ],
   sources: [
-    { document: Guidance.Faa1995, page: '42–43' },
+    { document: Guidance.Faa1995, page: '42' },
     { document: Guidance.Ac120_71b, paragraph: '5.4' },
     { document: Guidance.DeganiWiener1990, paragraph: '6.2.3', page: '41' },
+  ],
+};
+
+/** Challenges the guidance asks a value of by name: fuel quantity, altimeters and V speeds. "Fuel qty" and "Vspeed" are ours, and so is the Arabic. */
+export const valueChallengePreset: GuidancePreset<string[]> = {
+  value: [
+    'Fuel quantity',
+    'Fuel quantities',
+    'Fuel qty',
+    'Altimeter',
+    'V speed',
+    'Vspeed',
+    'كمية الوقود',
+    'كميات الوقود',
+    'مقياس الارتفاع',
+    'مقياسا الارتفاع',
+    'مقاييس الارتفاع',
+    'سرعة V',
+    'سرعات V',
+  ],
+  sources: [
+    { document: Guidance.Faa1995, page: '44' },
+    { document: Guidance.DeganiWiener1990, paragraph: '6.2.3', page: '41–42' },
   ],
 };
 
@@ -279,7 +302,16 @@ export const guidanceCautionSources: Record<
     { document: Guidance.Faa1995, page: '42' },
     { document: Guidance.Cap676, chapter: '7', paragraph: '2.6', page: '7-7' },
   ],
-  [CautionCode.StatuslessResponse]: statuslessResponsePreset.sources,
+  [CautionCode.StatuslessResponse]: [
+    { document: Guidance.Faa1995, page: '42' },
+    { document: Guidance.Faa1995, page: '44' },
+    { document: Guidance.Ac120_71b, paragraph: '5.4' },
+    { document: Guidance.DeganiWiener1990, paragraph: '6.2.3', page: '41–42' },
+  ],
+  [CautionCode.MissingResponse]: [
+    { document: Guidance.Gama1, paragraph: '4.5', page: '4-1' },
+    ...valueChallengePreset.sources,
+  ],
   [CautionCode.CautionAfterAction]: [
     { document: Guidance.Cap676, chapter: '7', paragraph: '2.7', page: '7-7' },
     { document: Guidance.Ac120_71b, paragraph: '4.7' },

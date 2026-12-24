@@ -18,6 +18,7 @@ export enum CautionCode {
   TooManyMemoryItems = 'tooManyMemoryItems',
   MemoryItemsNotFirst = 'memoryItemsNotFirst',
   StatuslessResponse = 'statuslessResponse',
+  MissingResponse = 'missingResponse',
   CautionAfterAction = 'cautionAfterAction',
   NoCompletionLine = 'noCompletionLine',
 }
@@ -67,9 +68,14 @@ export interface MemoryItemsNotFirstCaution extends ItemLocation {
   code: CautionCode.MemoryItemsNotFirst;
 }
 
-/** A challenge whose response is only words in `statuslessResponses`. */
+/** A challenge whose response is only words in `statuslessResponses`. With `valueChallenges`, one of those, unless its value is in the challenge or on the lines under it. */
 export interface StatuslessResponseCaution extends ItemLocation {
   code: CautionCode.StatuslessResponse;
+}
+
+/** A challenge in `valueChallenges` with no response, in a checklist where another challenge has one. Not when it is centered, has a number in it, or has another line indented under it. */
+export interface MissingResponseCaution extends ItemLocation {
+  code: CautionCode.MissingResponse;
 }
 
 /** A caution or a warning after the challenge at `actionIndex`, which it is about: indented under it, or after it at the end of the checklist. */
@@ -94,6 +100,7 @@ export type GuidanceCaution =
   | TooManyMemoryItemsCaution
   | MemoryItemsNotFirstCaution
   | StatuslessResponseCaution
+  | MissingResponseCaution
   | CautionAfterActionCaution
   | NoCompletionLineCaution;
 
@@ -163,6 +170,11 @@ function findChecklistCautions(
     settings.statuslessResponses === undefined
       ? () => false
       : buildStatuslessTest(settings.statuslessResponses);
+  const isValueChallenge =
+    settings.valueChallenges === undefined
+      ? undefined
+      : buildChallengeTest(settings.valueChallenges);
+  const hasResponses = checks.some(({ response }) => response !== undefined);
   const lastActionIndex = findLastIndex(
     items,
     (item) => item.type === ItemType.Challenge,
@@ -181,7 +193,14 @@ function findChecklistCautions(
         isMemoryOrderReported = true;
       }
       hasPlainCheck ||= item.memory === undefined;
-      if (item.response !== undefined && isStatusless(item.response)) {
+      const needsValue =
+        isValueChallenge?.(item.challenge) &&
+        !isAnsweredElsewhere(item, items, itemIndex);
+      if (item.response === undefined) {
+        if (hasResponses && needsValue) {
+          cautions.push({ code: CautionCode.MissingResponse, ...at });
+        }
+      } else if ((needsValue ?? true) && isStatusless(item.response)) {
         cautions.push({ code: CautionCode.StatuslessResponse, ...at });
       }
       return;
@@ -301,6 +320,47 @@ function buildStatuslessTest(
       .filter((part) => part !== '');
     return parts.length > 0 && parts.every(isStatusless);
   };
+}
+
+/** Folded, with one space between words and nothing else but letters and digits. */
+function listWords(text: string): string {
+  return foldText(text)
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+/** Whether a challenge holds one of the names from the start of a word, or after an attached Arabic "and". What follows the name is not looked at, so "Altimeter" is in "Altimeters". */
+function buildChallengeTest(
+  names: readonly string[],
+): (challenge: string) => boolean {
+  const starts = names
+    .map(listWords)
+    // A name of marks alone folds to nothing, which every challenge holds.
+    .filter((name) => name !== '')
+    .flatMap((name) => [` ${name}`, ` ${ARABIC_AND}${name}`]);
+  return (challenge) => {
+    const words = ` ${listWords(challenge)}`;
+    return starts.some((start) => words.includes(start));
+  };
+}
+
+/** Whether a challenge has its value in its own words or on the lines under it, or is a heading. */
+function isAnsweredElsewhere(
+  item: Extract<ChecklistItem, { type: ItemType.Challenge }>,
+  items: readonly ChecklistItem[],
+  itemIndex: number,
+): boolean {
+  // The number in "V1" is part of the name.
+  if (item.centered || /(?<![\p{L}\p{N}])\p{N}/u.test(item.challenge)) {
+    return true;
+  }
+  for (let index = itemIndex + 1; index < items.length; index++) {
+    const next = items[index];
+    if (next && next.type !== ItemType.Blank && !isCautionary(next)) {
+      return (next.indent ?? 0) > (item.indent ?? 0);
+    }
+  }
+  return false;
 }
 
 /** Whether an item's text holds one of the phrases as whole words, folded. */
