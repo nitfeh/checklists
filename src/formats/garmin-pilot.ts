@@ -44,6 +44,7 @@ import {
   type GarminPilotItem,
   garminPilotContentSchema,
 } from '@/schemas/garmin-pilot-content.js';
+import { foldText } from '@/text-folding.js';
 
 /** Garmin Pilot. Its guide gives no limit on a text's length or characters. */
 export const garminPilotFormat: ChecklistFormat = {
@@ -99,7 +100,8 @@ function findSection({ category, title }: ChecklistGroup): GarminPilotSection {
   if (category !== 'normal') {
     return category;
   }
-  const named = sectionWords.filter(([, words]) => words.test(title));
+  const folded = foldText(title);
+  const named = sectionWords.filter(([, words]) => words.test(folded));
   return named.length === 1 && named[0] ? named[0][0] : 'other';
 }
 

@@ -4,6 +4,7 @@ import type {
 } from '@/schemas/checklist-file.js';
 import type { ChecklistItem } from '@/schemas/checklist-item.js';
 import type { Checklist } from '@/schemas/checklist.js';
+import { foldText } from '@/text-folding.js';
 
 /** An item found alike on both sides. */
 export interface KeptItem {
@@ -247,12 +248,12 @@ function matchByTitle(
 ): TitleMatch[] {
   const unmatched = new Map<string, number[]>();
   before.forEach(({ title }, index) => {
-    const key = title.toLowerCase();
+    const key = foldText(title);
     unmatched.set(key, [...(unmatched.get(key) ?? []), index]);
   });
 
   const matches: TitleMatch[] = after.map(({ title }, afterIndex) => {
-    const beforeIndex = unmatched.get(title.toLowerCase())?.shift();
+    const beforeIndex = unmatched.get(foldText(title))?.shift();
     return beforeIndex === undefined
       ? { kind: 'added', afterIndex }
       : { kind: 'matched', beforeIndex, afterIndex };

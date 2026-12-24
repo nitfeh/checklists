@@ -99,6 +99,25 @@ describe('findGuidanceCautions', () => {
       );
     });
 
+    it('finds the words whatever their marks, hamzas and tatweel', () => {
+      const file = buildList([
+        { type: 'challenge', challenge: 'الوقود', response: 'تمّ الفحص' },
+        { type: 'challenge', challenge: 'الزيت', response: 'تم الفحـص.' },
+        { type: 'challenge', challenge: 'البطارية', response: 'ﺗﻢ ﺍﻟﻔﺤﺺ' },
+        { type: 'challenge', challenge: 'القلابات', response: 'تم الفحص ٣٠' },
+      ]);
+      expect(
+        findGuidanceCautions(file, {
+          statuslessResponses: ['تم الفحص'],
+        }).filter(({ code }) => code === 'statuslessResponse'),
+      ).toEqual(
+        [0, 1, 2].map((index) => ({
+          code: 'statuslessResponse',
+          ...at(index),
+        })),
+      );
+    });
+
     it('passes a response that states a value, and a challenge with none', () => {
       const file = buildList([
         { type: 'challenge', challenge: 'Altimeter', response: 'SET 29.92' },
@@ -162,6 +181,19 @@ describe('findGuidanceCautions', () => {
       }
     });
 
+    it('passes a phrase whatever its marks, and finds it only as whole words', () => {
+      const arabic = { completionPhrases: ['اكتملت'] };
+      const build = (text: string) =>
+        buildList([mixture, { type: 'text', text }]);
+      expect(findGuidanceCautions(build('اكتملتْ القائمة'), arabic)).toEqual([]);
+      expect(findGuidanceCautions(build('القائمة: اكتمـلت'), arabic)).toEqual(
+        [],
+      );
+      expect(findGuidanceCautions(build('مااكتملت'), arabic)).toEqual([
+        { code: 'noCompletionLine', groupIndex: 0, checklistIndex: 0 },
+      ]);
+    });
+
     it('finds a last line without one, matching whole words only', () => {
       for (const last of [
         mixture,
@@ -209,6 +241,26 @@ describe('findGuidanceCautions', () => {
         'afterLanding',
         'engineShutdownAndSecuring',
       ]);
+    });
+
+    it('finds a phase in a title whatever its marks and hamzas', () => {
+      const phases = [
+        {
+          id: 'beforeTakeoff',
+          category: 'normal' as const,
+          titles: ['قبل الإقلاع'],
+        },
+        {
+          id: 'cruise',
+          category: 'normal' as const,
+          titles: ['الطيران المستوي'],
+        },
+      ];
+      expect(
+        findGuidanceCautions(buildFile(buildGroup(['قبلَ الاقلاع'])), {
+          phases,
+        }),
+      ).toEqual([{ code: 'missingPhase', phaseId: 'cruise' }]);
     });
 
     it('counts a checklist for the phase whose title it holds at most length', () => {
@@ -342,6 +394,38 @@ describe('findGuidanceCautions', () => {
         },
       ]);
     });
+  });
+
+  it('finds one word written with and without its marks, and one number in two kinds of digits', () => {
+    const file = buildList([
+      { type: 'challenge', challenge: 'المولد', response: 'مغلق' },
+      { type: 'challenge', challenge: 'المولِّد', response: 'مُغلق' },
+      { type: 'challenge', challenge: 'القلابات', response: '٣٠' },
+      { type: 'challenge', challenge: 'القلابات', response: '30' },
+    ]);
+    expect(findGuidanceCautions(file)).toEqual([
+      {
+        code: 'challengeSpelledDifferently',
+        spellings: [
+          { text: 'المولد', items: [at(0)] },
+          { text: 'المولِّد', items: [at(1)] },
+        ],
+      },
+      {
+        code: 'responseSpelledDifferently',
+        spellings: [
+          { text: 'مغلق', items: [at(0)] },
+          { text: 'مُغلق', items: [at(1)] },
+        ],
+      },
+      {
+        code: 'responseSpelledDifferently',
+        spellings: [
+          { text: '٣٠', items: [at(2)] },
+          { text: '30', items: [at(3)] },
+        ],
+      },
+    ]);
   });
 
   describe('cautionAfterAction', () => {

@@ -106,6 +106,30 @@ describe('findChecklistProblems', () => {
     ]);
   });
 
+  it('finds titles that differ only by marks, a hamza, a tatweel or the kind of digit', () => {
+    const problems = findChecklistProblems(
+      buildFile([
+        {
+          title: 'Normal',
+          category: 'normal',
+          checklists: [
+            { title: 'إغلاق المحرك ٢', items: [mixture] },
+            { title: 'اغـلاق المحرّك 2', items: [mixture] },
+          ],
+        },
+      ]),
+    );
+    expect(problems).toEqual([
+      {
+        code: 'duplicateChecklistTitle',
+        severity: 'warning',
+        groupIndex: 0,
+        title: 'إغلاق المحرك ٢',
+        checklistIndexes: [0, 1],
+      },
+    ]);
+  });
+
   it('finds a category that differs from the one the title names', () => {
     const checklists = [{ title: 'Electrical fire', items: [mixture] }];
     const problems = findChecklistProblems(

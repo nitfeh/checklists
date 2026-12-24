@@ -6,6 +6,7 @@ import type {
   GuidancePhase,
   GuidanceSettings,
 } from '@/schemas/guidance-settings.js';
+import { foldText } from '@/text-folding.js';
 
 /** No checklist is for a phase of flight in `phases`. */
 export interface MissingPhaseCaution {
@@ -225,9 +226,9 @@ function isCautionary(
   return item.type === 'caution' || item.type === 'warning';
 }
 
-/** Lower case, one space between words, no full stop at the end. */
+/** Folded, with one space between words and no full stop at the end. */
 function normalizeWords(text: string): string {
-  return text.toLowerCase().replace(/\s+/gu, ' ').trim().replace(/\.$/u, '');
+  return foldText(text).replace(/\s+/gu, ' ').trim().replace(/\.$/u, '');
 }
 
 /** Whether a response is only the given words, joined by `&`, `and`, `,` or `/`. */
@@ -244,30 +245,31 @@ function buildStatuslessTest(
   };
 }
 
-/** Whether an item's text holds one of the phrases as whole words, whatever its case. */
+/** Whether an item's text holds one of the phrases as whole words, folded. */
 function hasPhrase(item: ChecklistItem, phrases: readonly string[]): boolean {
-  const text =
+  const text = foldText(
     item.type === 'blank'
       ? ''
       : item.type === 'challenge'
         ? `${item.challenge} ${item.response ?? ''}`
-        : item.text;
+        : item.text,
+  );
   return phrases.some((phrase) => {
-    const words = phrase
+    const words = foldText(phrase)
       .trim()
       .split(/\s+/u)
       .map((word) => word.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&'))
       .join('\\s+');
     return new RegExp(
       `(?<![\\p{L}\\p{N}])${words}(?![\\p{L}\\p{N}])`,
-      'iu',
+      'u',
     ).test(text);
   });
 }
 
-/** Lower case, with nothing but letters and digits. */
+/** Folded, with nothing but letters and digits. */
 function compact(text: string): string {
-  return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  return foldText(text).replace(/[^\p{L}\p{N}]/gu, '');
 }
 
 /** The ids of the phases no checklist is for. A checklist is for the phase whose title it holds, the longest when it holds several. */

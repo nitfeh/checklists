@@ -254,6 +254,45 @@ describe('compareChecklistFiles', () => {
     });
   });
 
+  it('matches titles that differ only by marks, a hamza or a tatweel', () => {
+    const build = (group: string, checklist: string): ChecklistFile => ({
+      formatVersion: 1,
+      metadata: {},
+      groups: [
+        {
+          title: group,
+          category: 'normal',
+          checklists: [{ title: checklist, items: [mixture] }],
+        },
+      ],
+    });
+    expect(
+      compareChecklistFiles(
+        build('الإجراءات', 'تشغيل المحرك'),
+        build('الاجراءات', 'تشغيل المحرّك'),
+      ).groups,
+    ).toEqual([
+      {
+        kind: 'matched',
+        beforeIndex: 0,
+        afterIndex: 0,
+        titleChanged: true,
+        categoryChanged: false,
+        checklists: [
+          {
+            kind: 'matched',
+            beforeIndex: 0,
+            afterIndex: 0,
+            comparison: {
+              titleChanged: true,
+              items: [{ kind: 'kept', beforeIndex: 0, afterIndex: 0 }],
+            },
+          },
+        ],
+      },
+    ]);
+  });
+
   it('matches checklists that share a title in order', () => {
     const shared: ChecklistFile = {
       formatVersion: 1,

@@ -1,6 +1,7 @@
 import { findCategoryInTitle } from '@/checklist-category.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
 import type { ChecklistCategory } from '@/schemas/checklist-group.js';
+import { foldText } from '@/text-folding.js';
 
 /** An `error` leaves nothing to write; a `warning` is something a target may reject or a reader may trip on. */
 export type ChecklistProblemSeverity = 'error' | 'warning';
@@ -131,7 +132,7 @@ interface SharedTitle {
 function findSharedTitles(titled: readonly { title: string }[]): SharedTitle[] {
   const byTitle = new Map<string, SharedTitle>();
   titled.forEach(({ title }, index) => {
-    const key = title.toLowerCase();
+    const key = foldText(title);
     const shared = byTitle.get(key);
     if (shared) {
       shared.indexes.push(index);

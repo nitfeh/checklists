@@ -18,6 +18,7 @@ export * from '@/schemas/format-options.js';
 export * from '@/checklist-formats.js';
 export * from '@/export-losses.js';
 export * from '@/text-fitting.js';
+export * from '@/text-folding.js';
 export * from '@/checklist-writer.js';
 export * from '@/read-problems.js';
 export * from '@/format-detection.js';

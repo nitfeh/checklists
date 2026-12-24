@@ -308,6 +308,7 @@ describe('writing garminPilot', () => {
       ['Preflight', 'normal', [0, 0], undefined],
       ['Pre-flight', 'normal', [0, 0], undefined],
       ['Preflight inspection', 'normal', [0, 0], 'preflight'],
+      ['Pré-flight checks', 'normal', [0, 0], 'preflight'],
       ['Takeoff/Cruise', 'normal', [0, 1], undefined],
       ['Before take-off', 'normal', [0, 1], 'takeoffCruise'],
       ['Cruise', 'normal', [0, 1], 'takeoffCruise'],
