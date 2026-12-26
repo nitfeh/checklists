@@ -101,7 +101,7 @@ const writers: Record<Format, FormatWriter> = {
   },
 };
 
-/** Returns everything a format does not carry as the checklist file has it, in the file's order. An empty list means nothing is changed. */
+/** Returns what a format leaves out or stores in another form, in the file's order. Library ids, versions and origins, dropped direction marks, and groups put in another order or joined in one section are not reported. */
 export function findExportLosses(
   file: ChecklistFile,
   formatId: Format,

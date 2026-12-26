@@ -2,7 +2,7 @@
 
 A TypeScript library that reads, checks and converts aircraft checklists.
 
-Avionics displays and electronic flight bag applications each load checklists from a file format of their own. This package defines one model, the `ChecklistFile`, and converts between that model and six of those formats. A conversion does not change a checklist silently: the writer returns every difference between the model and the exported file.
+Avionics displays and electronic flight bag applications each load checklists from a file format of their own. This package defines one model, the `ChecklistFile`, and converts between that model and six of those formats. The writer reports what a format leaves out or stores in another form. A few changes are not reported: [Write files and handle losses](https://www.nitfeh.com/en/packages/checklists/guides/writing) lists them.
 
 ## Documentation
 
