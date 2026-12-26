@@ -397,7 +397,7 @@ function hasActions(actions: unknown): boolean {
   );
 }
 
-/** Reads one item: a check item as a challenge and a note item for each line of its note, and a detail item as a title and a note item for each line of its text. An item with no text is a blank. */
+/** Reads one item: a check item as a challenge and a note item for each line of its note, and a detail item as a title and a note item for each line of its detail, then of its note. An item with no text is a blank. */
 function readItem(
   { type, title, detail, note, actions }: ForeflightItem,
   warn: (code: ReadCode) => void,
@@ -415,7 +415,8 @@ function readItem(
     warn(ReadCode.MultilineText);
   }
   if (isDetail) {
-    const body = readNoteBody(detail ?? '');
+    // As one text, so a caution or a warning in the detail holds for the note below it too.
+    const body = readNoteBody(`${detail ?? ''}\n${note ?? ''}`);
     if (text === '' && body.length === 0) {
       warn(ReadCode.MissingText);
       return [{ type: ItemType.Blank }];

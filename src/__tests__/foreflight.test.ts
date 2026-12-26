@@ -631,6 +631,122 @@ describe('readForeflightFile', () => {
     });
   });
 
+  it.each([
+    {
+      fields: { title: 'Cabin', detail: 'Doors shut', note: 'Belts on' },
+      items: [
+        { type: ItemType.Title, text: 'Cabin' },
+        { type: ItemType.Note, text: 'Doors shut' },
+        { type: ItemType.Note, text: 'Belts on' },
+      ],
+    },
+    {
+      fields: { title: 'Cabin', detail: '', note: 'Belts on' },
+      items: [
+        { type: ItemType.Title, text: 'Cabin' },
+        { type: ItemType.Note, text: 'Belts on' },
+      ],
+    },
+    {
+      fields: { title: '', detail: 'Doors shut', note: 'Belts on' },
+      items: [
+        { type: ItemType.Note, text: 'Doors shut' },
+        { type: ItemType.Note, text: 'Belts on' },
+      ],
+    },
+    {
+      fields: { title: '', detail: '', note: 'If the door is open:' },
+      items: [{ type: ItemType.Note, text: 'If the door is open:' }],
+    },
+    {
+      fields: { title: null, detail: null, note: 'Belts on' },
+      items: [{ type: ItemType.Note, text: 'Belts on' }],
+    },
+    {
+      fields: { note: 'Belts on' },
+      items: [{ type: ItemType.Note, text: 'Belts on' }],
+    },
+    {
+      fields: { title: 'Cabin', detail: 'Doors shut', note: ' ' },
+      items: [
+        { type: ItemType.Title, text: 'Cabin' },
+        { type: ItemType.Note, text: 'Doors shut' },
+      ],
+    },
+    {
+      fields: { title: 'Cabin', detail: '', note: '' },
+      items: [{ type: ItemType.Title, text: 'Cabin' }],
+    },
+    {
+      fields: { title: '', detail: 'Doors shut', note: '' },
+      items: [{ type: ItemType.Note, text: 'Doors shut' }],
+    },
+  ])('keeps the note of a detail item: $fields', async ({ fields, items }) => {
+    expect(await readItems({ type: 'comment', ...fields })).toEqual({
+      items,
+      problems: [],
+    });
+  });
+
+  it('reads the lines and the keywords in the note of a detail item', async () => {
+    expect(
+      await readItems({
+        type: 'comment',
+        title: 'Cabin',
+        detail: 'Doors shut',
+        note: 'Belts on\nWARNING: Fire\nstill a warning\n\nNOTE: After\nCAUTION:\nHot',
+      }),
+    ).toEqual({
+      items: [
+        { type: ItemType.Title, text: 'Cabin' },
+        { type: ItemType.Note, text: 'Doors shut' },
+        { type: ItemType.Note, text: 'Belts on' },
+        { type: ItemType.Warning, text: 'Fire' },
+        { type: ItemType.Warning, text: 'still a warning' },
+        { type: ItemType.Note, text: 'After' },
+        { type: ItemType.Caution, text: 'Hot' },
+      ],
+      problems: [],
+    });
+  });
+
+  it('holds a keyword in the detail of a detail item for its note, down to an empty line', async () => {
+    expect(
+      await readItems(
+        { type: 'comment', detail: 'WARNING: Fire', note: 'Land now' },
+        { type: 'comment', detail: 'CAUTION:', note: 'Hot' },
+        { type: 'comment', detail: 'WARNING: Fire', note: 'CAUTION: Hot' },
+        { type: 'comment', detail: 'WARNING: Fire\n', note: 'After' },
+      ),
+    ).toEqual({
+      items: [
+        { type: ItemType.Warning, text: 'Fire' },
+        { type: ItemType.Warning, text: 'Land now' },
+        { type: ItemType.Caution, text: 'Hot' },
+        { type: ItemType.Warning, text: 'Fire' },
+        { type: ItemType.Caution, text: 'Hot' },
+        { type: ItemType.Warning, text: 'Fire' },
+        { type: ItemType.Note, text: 'After' },
+      ],
+      problems: [],
+    });
+  });
+
+  it('reads a detail item as a blank when its title, detail and note are all empty', async () => {
+    expect(
+      await readItems(
+        { type: 'comment', title: '', detail: '', note: '' },
+        { type: 'comment', title: null, detail: ' ', note: '\u200F\n' },
+      ),
+    ).toEqual({
+      items: [{ type: ItemType.Blank }, { type: ItemType.Blank }],
+      problems: [
+        [ReadCode.MissingText, 0],
+        [ReadCode.MissingText, 1],
+      ],
+    });
+  });
+
   it('reads an item with no text as a blank, and a response alone as a challenge', async () => {
     expect(
       await readItems(
