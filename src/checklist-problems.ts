@@ -3,7 +3,7 @@ import { listTexts } from '@/checklist-texts.js';
 import type { TextLocation } from '@/export-losses.js';
 import { findDirectionControls } from '@/invisible-characters.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
-import type { Category } from '@/schemas/checklist-group.js';
+import { Category } from '@/schemas/checklist-group.js';
 import { foldText } from '@/text-folding.js';
 
 /** How serious a problem is. An `error` leaves nothing to write; a `warning` is something a target may reject or a reader may trip on. */
@@ -44,7 +44,7 @@ export interface EmptyChecklistProblem {
   checklistIndex: number;
 }
 
-/** Groups that share a title, whatever its case. */
+/** Groups of one category that share a title, whatever its case. */
 export interface DuplicateGroupTitleProblem {
   code: ProblemCode.DuplicateGroupTitle;
   severity: Severity;
@@ -61,7 +61,7 @@ export interface DuplicateChecklistTitleProblem {
   checklistIndexes: number[];
 }
 
-/** A group whose title names one category while the group has another. */
+/** A group whose title names one category while the group has another. "Abnormal landings" in an emergency group names none. */
 export interface CategoryDiffersFromTitleProblem {
   code: ProblemCode.CategoryDiffersFromTitle;
   severity: Severity;
@@ -95,7 +95,10 @@ export function findChecklistProblems(file: ChecklistFile): ChecklistProblem[] {
     problems.push({ code: ProblemCode.EmptyFile, severity: Severity.Error });
   }
 
-  for (const { title, indexes } of findSharedTitles(file.groups)) {
+  for (const { title, indexes } of findSharedTitles(
+    file.groups,
+    ({ category }) => category,
+  )) {
     problems.push({
       code: ProblemCode.DuplicateGroupTitle,
       severity: Severity.Warning,
@@ -105,7 +108,11 @@ export function findChecklistProblems(file: ChecklistFile): ChecklistProblem[] {
   }
 
   file.groups.forEach((group, groupIndex) => {
-    const titleCategory = findCategoryInTitle(group.title);
+    const titleCategory = findCategoryInTitle(
+      group.category === Category.Emergency
+        ? group.title.replace(ABNORMAL_LANDINGS, '')
+        : group.title,
+    );
     if (titleCategory !== undefined && titleCategory !== group.category) {
       problems.push({
         code: ProblemCode.CategoryDiffersFromTitle,
@@ -165,16 +172,25 @@ export function hasChecklistErrors(
   return problems.some(({ severity }) => severity === Severity.Error);
 }
 
+/** What handbooks call landings with a flat tire or a gear that won't lock, which they list as emergencies. */
+const ABNORMAL_LANDINGS =
+  /(?<![\p{L}\p{N}])abnormal\s+landings?(?![\p{L}\p{N}])/iu;
+
 interface SharedTitle {
   /** The title as its first holder spells it. */
   title: string;
   indexes: number[];
 }
 
-function findSharedTitles(titled: readonly { title: string }[]): SharedTitle[] {
+/** The titles more than one has, among those of the same kind where `findKind` is given. */
+function findSharedTitles<Titled extends { title: string }>(
+  titled: readonly Titled[],
+  findKind: (one: Titled) => string = () => '',
+): SharedTitle[] {
   const byTitle = new Map<string, SharedTitle>();
-  titled.forEach(({ title }, index) => {
-    const key = foldText(title);
+  titled.forEach((one, index) => {
+    const { title } = one;
+    const key = `${findKind(one)}\n${foldText(title)}`;
     const shared = byTitle.get(key);
     if (shared) {
       shared.indexes.push(index);

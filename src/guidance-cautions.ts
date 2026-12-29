@@ -1,6 +1,7 @@
 import { andWords } from '@/checklist-words.js';
 import type { ItemLocation } from '@/export-losses.js';
 import type { ChecklistFile } from '@/schemas/checklist-file.js';
+import { Category } from '@/schemas/checklist-group.js';
 import { type ChecklistItem, ItemType } from '@/schemas/checklist-item.js';
 import type { Checklist } from '@/schemas/checklist.js';
 import type {
@@ -35,13 +36,13 @@ export interface Spelling {
   items: ItemLocation[];
 }
 
-/** One challenge written in more than one way: the same once case, spaces and punctuation are removed. */
+/** One challenge written in more than one way: the same once case, spaces and punctuation are removed. A sign of comparison, `=`, `±` and `*` stay. */
 export interface ChallengeSpelledDifferentlyCaution {
   code: CautionCode.ChallengeSpelledDifferently;
   spellings: Spelling[];
 }
 
-/** One response written in more than one way: the same once case, spaces and punctuation are removed. */
+/** One response written in more than one way: the same once case, spaces and punctuation are removed. A sign of comparison, `=`, `±` and `*` stay. */
 export interface ResponseSpelledDifferentlyCaution {
   code: CautionCode.ResponseSpelledDifferently;
   spellings: Spelling[];
@@ -68,12 +69,12 @@ export interface MemoryItemsNotFirstCaution extends ItemLocation {
   code: CautionCode.MemoryItemsNotFirst;
 }
 
-/** A challenge whose response is only words in `statuslessResponses`. With `valueChallenges`, one of those, unless its value is in the challenge or on the lines under it. */
+/** A challenge whose response is only words in `statuslessResponses`. With `valueChallenges`, one of those in a normal checklist, unless its value is in the challenge or on the lines under it. */
 export interface StatuslessResponseCaution extends ItemLocation {
   code: CautionCode.StatuslessResponse;
 }
 
-/** A challenge in `valueChallenges` with no response, in a checklist where another challenge has one. Not when it is centered, has a number in it, or has another line indented under it. */
+/** A challenge in `valueChallenges` with no response, in a normal checklist where another challenge has one. Not when it is centered, has a number in it, or has another line indented under it. */
 export interface MissingResponseCaution extends ItemLocation {
   code: CautionCode.MissingResponse;
 }
@@ -126,6 +127,7 @@ export function findGuidanceCautions(
       cautions.push(
         ...findChecklistCautions(
           checklist,
+          group.category,
           { groupIndex, checklistIndex },
           settings,
         ),
@@ -142,6 +144,7 @@ interface ChecklistLocation {
 
 function findChecklistCautions(
   { items }: Checklist,
+  category: Category,
   location: ChecklistLocation,
   settings: GuidanceSettings,
 ): GuidanceCaution[] {
@@ -193,14 +196,19 @@ function findChecklistCautions(
         isMemoryOrderReported = true;
       }
       hasPlainCheck ||= item.memory === undefined;
+      // Where something is wrong, a gauge is read to find what, and no value is known beforehand.
       const needsValue =
+        category === Category.Normal &&
         isValueChallenge?.(item.challenge) &&
         !isAnsweredElsewhere(item, items, itemIndex);
       if (item.response === undefined) {
         if (hasResponses && needsValue) {
           cautions.push({ code: CautionCode.MissingResponse, ...at });
         }
-      } else if ((needsValue ?? true) && isStatusless(item.response)) {
+      } else if (
+        (needsValue || isValueChallenge === undefined) &&
+        isStatusless(item.response)
+      ) {
         cautions.push({ code: CautionCode.StatuslessResponse, ...at });
       }
       return;
@@ -390,6 +398,15 @@ function compact(text: string): string {
   return foldText(text).replace(/[^\p{L}\p{N}]/gu, '');
 }
 
+/** The same with the signs that change what a value says, "> 85" is not "85", and the asterisk that marks a step, as for the second engine. */
+function buildSpellingKey(text: string): string {
+  return foldText(text)
+    .replace(/<=/gu, '≤')
+    .replace(/>=/gu, '≥')
+    .replace(/\+\/-/gu, '±')
+    .replace(/[^\p{L}\p{N}<>≤≥=±*]/gu, '');
+}
+
 /** The ids of the phases no checklist is for. A checklist is for the phase whose title it holds, the longest when it holds several. */
 function findMissingPhases(
   file: ChecklistFile,
@@ -435,10 +452,10 @@ function findSpellings(
     group.checklists.forEach((checklist, checklistIndex) => {
       checklist.items.forEach((item, itemIndex) => {
         const text = item.type === ItemType.Challenge ? item[part] : undefined;
-        const key = text === undefined ? '' : compact(text);
-        if (text === undefined || key === '') {
+        if (text === undefined || compact(text) === '') {
           return;
         }
+        const key = buildSpellingKey(text);
         const spellings = byKey.get(key) ?? new Map<string, ItemLocation[]>();
         byKey.set(key, spellings);
         const items = spellings.get(text) ?? [];

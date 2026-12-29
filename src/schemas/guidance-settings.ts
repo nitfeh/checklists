@@ -20,7 +20,7 @@ export type GuidancePhase = z.infer<typeof guidancePhaseSchema>;
 export const guidanceSettingsSchema = z.strictObject({
   /** Responses that state no status, such as "Checked". */
   statuslessResponses: z.array(wordsSchema).optional(),
-  /** Challenges whose response should state a value, such as "Altimeter". Each is found from the start of a word, with case and punctuation removed and whatever follows it, so "Alt" also finds "Alternator". When given, only these are looked at for a response that states no status, and for no response at all. */
+  /** Challenges whose response should state a value, such as "Altimeter". Each is found from the start of a word, with case and punctuation removed and whatever follows it, so "Alt" also finds "Alternator". When given, only these are looked at for a response that states no status, and for no response at all, and only in normal checklists. */
   valueChallenges: z.array(wordsSchema).optional(),
   /** The most challenges a checklist should have. */
   maxChecks: z.number().int().positive().optional(),

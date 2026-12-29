@@ -93,6 +93,21 @@ describe('findChecklistProblems', () => {
     ]);
   });
 
+  it('passes groups of two categories that share a title', () => {
+    const group = {
+      title: 'In Flight',
+      checklists: [{ title: 'Cruise', items: [mixture] }],
+    };
+    expect(
+      findChecklistProblems(
+        buildFile([
+          { ...group, category: Category.Normal },
+          { ...group, category: Category.Abnormal },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
   it('finds checklists of one group that share a title, not those of two groups', () => {
     const cruise = { title: 'Cruise', items: [mixture] };
     const problems = findChecklistProblems(
@@ -159,13 +174,29 @@ describe('findChecklistProblems', () => {
     ]);
   });
 
+  it('takes abnormal landings in an emergency group for a subject, not a category', () => {
+    const checklists = [{ title: 'Flat main tire', items: [mixture] }];
+    const find = (title: string, category: Category) =>
+      findChecklistProblems(buildFile([{ title, category, checklists }])).map(
+        ({ code }) => code,
+      );
+    expect(find('Abnormal Landings', Category.Emergency)).toEqual([]);
+    expect(find('ABNORMAL LANDING', Category.Emergency)).toEqual([]);
+    expect(find('Abnormal procedures', Category.Emergency)).toEqual([
+      ProblemCode.CategoryDiffersFromTitle,
+    ]);
+    expect(find('Abnormal Landings', Category.Normal)).toEqual([
+      ProblemCode.CategoryDiffersFromTitle,
+    ]);
+  });
+
   it('lists the file, then shared group titles, then each group in order', () => {
     const problems = findChecklistProblems(
       buildFile([
         { title: 'Emergency', category: Category.Abnormal, checklists: [] },
         {
           title: 'emergency',
-          category: Category.Emergency,
+          category: Category.Abnormal,
           checklists: [
             { title: 'Fire', items: [] },
             { title: 'fire', items: [mixture] },
@@ -177,6 +208,7 @@ describe('findChecklistProblems', () => {
       ProblemCode.DuplicateGroupTitle,
       ProblemCode.CategoryDiffersFromTitle,
       ProblemCode.EmptyGroup,
+      ProblemCode.CategoryDiffersFromTitle,
       ProblemCode.DuplicateChecklistTitle,
       ProblemCode.EmptyChecklist,
     ]);

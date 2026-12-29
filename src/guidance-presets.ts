@@ -143,18 +143,27 @@ const beforeEngineStartTitles = [
 ];
 const beforeTakeoffTitles = [
   'before takeoff',
+  'pre takeoff',
   'run up',
+  'ground check',
+  'before departure',
+  'line up',
   'قبل الإقلاع',
   'اختبار المحرك',
 ];
-const cruiseTitles = ['cruise', 'الطيران المستوي', 'الطيران المستقيم'];
+const cruiseTitles = [
+  'cruise',
+  'cruising',
+  'الطيران المستوي',
+  'الطيران المستقيم',
+];
 const beforeLandingTitles = [
   'before landing',
   'landing',
   'قبل الهبوط',
   'الهبوط',
 ];
-const afterLandingTitles = ['after landing', 'بعد الهبوط'];
+const afterLandingTitles = ['after landing', 'post landing', 'بعد الهبوط'];
 const shutdownTitles = [
   'shutdown',
   'securing',
@@ -189,6 +198,8 @@ export const phasePresets: Record<
           'engine start',
           'starting engine',
           'start engine',
+          'starting',
+          'normal start',
           'تشغيل المحرك',
         ],
       },
@@ -198,6 +209,7 @@ export const phasePresets: Record<
         titles: [
           'before taxi',
           'taxi',
+          'after start',
           'قبل سير الطائرة على الممرات',
           'سير الطائرة على الممرات',
           'قبل سير الطائرة على الممر',
@@ -214,7 +226,13 @@ export const phasePresets: Record<
       {
         id: 'afterTakeoff',
         category: Category.Normal,
-        titles: ['after takeoff', 'climb', 'بعد الإقلاع', 'الصعود'],
+        titles: [
+          'after takeoff',
+          'climb',
+          'cruise climb',
+          'بعد الإقلاع',
+          'الصعود',
+        ],
       },
       { id: 'cruise', category: Category.Normal, titles: cruiseTitles },
       {

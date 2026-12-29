@@ -369,6 +369,23 @@ describe('findGuidanceCautions', () => {
       ).toEqual([{ code: CautionCode.MissingResponse, ...at(1) }]);
     });
 
+    it.each([Category.Abnormal, Category.Emergency])(
+      'asks for no value in a checklist of the %s category',
+      (category) => {
+        const items = [
+          check('Fuel quantity', 'CHECK'),
+          check('Altimeter'),
+          mixture,
+        ];
+        const file = buildFile({
+          title: 'Group',
+          category,
+          checklists: [{ title: 'Engine failure', items }],
+        });
+        expect(findGuidanceCautions(file, settings)).toEqual([]);
+      },
+    );
+
     it('finds nothing with no challenges named', () => {
       const items = [check('Altimeter', 'SET'), check('Fuel quantity')];
       expect(find(items, { ...settings, valueChallenges: [] })).toEqual([]);
@@ -590,6 +607,40 @@ describe('findGuidanceCautions', () => {
       expect(phases).not.toContain('afterLanding');
     });
 
+    it.each([
+      ['beforeTaxiing', 'After Starting and Taxi'],
+      ['engineStarting', 'Starting'],
+      ['engineStarting', 'Normal Start - Cold Engine'],
+      ['beforeTakeoff', 'Pre-Takeoff'],
+      ['beforeTakeoff', 'Taxiing and Pre-Takeoff'],
+      ['beforeTakeoff', 'Ground Check'],
+      ['beforeTakeoff', 'Before Departure'],
+      ['beforeTakeoff', 'Line Up'],
+      ['afterTakeoff', 'Cruise Climb'],
+      ['cruise', 'Cruising'],
+      ['afterLanding', 'Post Landing'],
+    ])('counts for %s a checklist named "%s"', (phaseId, title) => {
+      const missing = findGuidanceCautions(
+        buildFile(buildGroup([title])),
+        handbook,
+      ).flatMap((caution) =>
+        caution.code === CautionCode.MissingPhase ? [caution.phaseId] : [],
+      );
+      expect(missing).toHaveLength(handbookPhases.length - 1);
+      expect(missing).not.toContain(phaseId);
+    });
+
+    it('still counts "Before Starting" for the phase before the start', () => {
+      expect(
+        findGuidanceCautions(buildFile(buildGroup(['Before Starting'])), {
+          phases: handbook.phases,
+        }),
+      ).not.toContainEqual({
+        code: CautionCode.MissingPhase,
+        phaseId: 'beforeEngineStart',
+      });
+    });
+
     it('takes any emergency checklist for the regulation, and a normal one only in a normal group', () => {
       const normal = buildGroup([
         'Before start',
@@ -735,6 +786,57 @@ describe('findGuidanceCautions', () => {
         },
       ]);
     });
+  });
+
+  it.each([
+    ['85 KIAS', '> 85 KIAS'],
+    ['IAS = 85 KIAS', 'IAS ≥ 85 KIAS'],
+    ['< 1 HR', '> 1 HR'],
+    ['2500 RPM', '±2500 RPM'],
+    ['2500 RPM', '+/- 2500 RPM'],
+  ])('takes "%s" and "%s" for two values', (one, other) => {
+    const respond = (response: string): ChecklistItem => ({
+      type: ItemType.Challenge,
+      challenge: 'Airspeed',
+      response,
+    });
+    expect(
+      findGuidanceCautions(buildList([respond(one), respond(other)])),
+    ).toEqual([]);
+  });
+
+  it('keeps an asterisk, which marks a step and is no part of its spelling', () => {
+    const find = (...challenges: string[]) =>
+      findGuidanceCautions(
+        buildList(
+          challenges.map((challenge) => ({
+            type: ItemType.Challenge,
+            challenge,
+            response: 'ON',
+          })),
+        ),
+      );
+    expect(find('*FUEL PUMP', 'FUEL PUMP')).toEqual([]);
+    expect(find('*FUEL PUMP', '* Fuel Pump')[0]?.code).toBe(
+      CautionCode.ChallengeSpelledDifferently,
+    );
+  });
+
+  it.each([
+    ['≥ 85 KIAS', '>= 85 KIAS'],
+    ['± 5°', '+/-5°'],
+    ['> 85 KIAS', '>85 KIAS'],
+  ])('takes "%s" and "%s" for one value written two ways', (one, other) => {
+    const [caution] = findGuidanceCautions(
+      buildList(
+        [one, other].map((response) => ({
+          type: ItemType.Challenge,
+          challenge: 'Airspeed',
+          response,
+        })),
+      ),
+    );
+    expect(caution?.code).toBe(CautionCode.ResponseSpelledDifferently);
   });
 
   it('finds one word written with and without its marks, and one number in two kinds of digits', () => {
